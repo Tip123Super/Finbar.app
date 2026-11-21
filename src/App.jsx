@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   Plus, Trash2, Wallet, Send, Mic, MicOff, Camera, X, Check, ArrowLeftRight,
-  Settings, MessageCircle, LayoutGrid, History, ChevronDown, ChevronRight, ChevronLeft, Palette, TrendingUp, TrendingDown, Volume2, Copy, Cloud, RefreshCw, KeyRound, Languages, Tag, Repeat, Shield, Type, Maximize2, Download, Table, FileText, Bell, RotateCcw, Archive, ChevronUp, Calendar, Pencil, Target,
+  Settings, MessageCircle, LayoutGrid, History, ChevronDown, ChevronRight, ChevronLeft, Palette, TrendingUp, TrendingDown, Volume2, Copy, Cloud, RefreshCw, KeyRound, Languages, Tag, Repeat, Shield, Type, Maximize2, Download, Table, FileText, Bell, RotateCcw, Archive, ChevronUp, Calendar, Pencil, Target, PlayCircle,
 } from "lucide-react";
 import { PieChart, Pie, Cell, ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, LineChart, Line, ReferenceLine, CartesianGrid } from "recharts";
 import { scanReceiptWithTesseract } from "./receiptOcr";
@@ -40,7 +40,7 @@ const PUSH_DUES_KEY = "finex:push-dues";
 const PUSH_BUDGET_KEY = "finex:push-budget";
 // Versione dell'app, mostrata in fondo al menu delle Impostazioni: serve a capire quale build gira sul telefono
 // (l'app installata può tenere in cache una versione vecchia). Da aggiornare a ogni rilascio.
-const APP_VERSION = "2026.11.17-a";
+const APP_VERSION = "2026.11.20-a";
 const fillTpl = (str, vars) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(v), str);
 // Chiave pubblica VAPID per le notifiche push (non è segreta; la privata sta solo nei segreti di Supabase).
 const VAPID_PUBLIC_KEY = "BKHQiTELxMKhcohPqrGfjcEOPtsbPu1Dp9-bkzEkNdJtoDl2MYebXYQZ9MEHvLK456oprllimPVV9jWIi5YMbCc";
@@ -135,6 +135,17 @@ const DEFAULT_CATEGORIES = [
   { id: "altro", label: "Altro", pct: 5, color: "#8891A5" },
 ];
 
+// Nomi delle categorie predefinite e della voce "Saldo iniziale" nella lingua scelta quando si CREA il conto
+// (poi restano com'erano: sono dati dell'utente, si rinominano da Impostazioni → Categorie).
+const DEFAULT_CATEGORY_LABELS = {
+  it: { cibo: "Cibo", casa: "Casa", trasporti: "Trasporti", svago: "Svago", salute: "Salute", risparmi: "Risparmi", altro: "Altro" },
+  en: { cibo: "Food", casa: "Home", trasporti: "Transport", svago: "Leisure", salute: "Health", risparmi: "Savings", altro: "Other" },
+  ro: { cibo: "Mâncare", casa: "Casă", trasporti: "Transport", svago: "Timp liber", salute: "Sănătate", risparmi: "Economii", altro: "Altele" },
+  ru: { cibo: "Еда", casa: "Дом", trasporti: "Транспорт", svago: "Развлечения", salute: "Здоровье", risparmi: "Сбережения", altro: "Другое" },
+  zh: { cibo: "餐饮", casa: "住房", trasporti: "交通", svago: "娱乐", salute: "健康", risparmi: "储蓄", altro: "其他" },
+};
+const INITIAL_BALANCE_LABEL = { it: "Saldo iniziale", en: "Initial balance", ro: "Sold inițial", ru: "Начальный баланс", zh: "初始余额" };
+
 const THEMES = {
   indaco: { name: "Indaco", accent: "#00C2A8", accent2: "#E8C77A", bg: "#10142A", bgGrad: "radial-gradient(ellipse 900px 500px at 50% -10%, rgba(0,194,168,0.10), transparent), #10142A" , isLight: false, surface: "#1B2035", surfaceBorder: "#262C42", surfaceAlt: "#20263D", surfaceAltBorder: "#2C3350", surfaceRow: "#161B30", surfaceDeep: "#0E1224", modalBg: "#12162A", modalBorder: "#232945", textStrong: "#E9ECF5", textPrimary: "#C6CCDB", textMuted: "#9AA3B8", onAccent: "#0A0D1A" },
   ambra: { name: "Ambra", accent: "#F0B429", accent2: "#B3261E", bg: "#1B140A", bgGrad: "radial-gradient(ellipse 900px 500px at 50% -10%, rgba(240,180,41,0.10), transparent), #1B140A" , isLight: false, surface: "#1B2035", surfaceBorder: "#262C42", surfaceAlt: "#20263D", surfaceAltBorder: "#2C3350", surfaceRow: "#161B30", surfaceDeep: "#0E1224", modalBg: "#12162A", modalBorder: "#232945", textStrong: "#E9ECF5", textPrimary: "#C6CCDB", textMuted: "#9AA3B8", onAccent: "#0A0D1A" },
@@ -226,10 +237,11 @@ function spendFromCategory(acc, category, amount) {
   return breakdown;
 }
 
-function newAccount(name, initialBalance, currencyCode) {
+function newAccount(name, initialBalance, currencyCode, lang = "it") {
   const cats = {};
+  const labels = DEFAULT_CATEGORY_LABELS[lang] || DEFAULT_CATEGORY_LABELS.it;
   DEFAULT_CATEGORIES.forEach((c) => {
-    cats[c.id] = { label: c.label, pct: c.pct, color: c.color, balance: (initialBalance * c.pct) / 100 };
+    cats[c.id] = { label: labels[c.id] || c.label, pct: c.pct, color: c.color, balance: (initialBalance * c.pct) / 100 };
   });
   return {
     id: uid(),
@@ -242,7 +254,7 @@ function newAccount(name, initialBalance, currencyCode) {
     learnedTerms: {}, // parole imparate dalle scelte manuali dell'utente: { parola: categoryId }
     customTypeWords: {}, // parole insegnate esplicitamente dall'utente (es. "vinto=guadagno"): { parola: "entrata"|"spesa" }
     transactions: initialBalance
-      ? [{ id: uid(), type: "init", amount: initialBalance, category: "Saldo iniziale", note: "", date: todayISO() }]
+      ? [{ id: uid(), type: "init", amount: initialBalance, category: INITIAL_BALANCE_LABEL[lang] || INITIAL_BALANCE_LABEL.it, note: "", date: todayISO() }]
       : [],
   };
 }
@@ -1007,6 +1019,7 @@ const UI = {
     saveCategoriesBtn: "Salva categorie", catErrorPrefix: "Impossibile completare l'operazione: le percentuali sommano al", catErrorSuffix: "%. Devono sommare esattamente al 100%.",
     cmTitle: "Copia e condividi le categorie", cmDesc: "Riusa le stesse categorie e percentuali in un altro conto o con un'altra persona. Si copiano solo nomi, percentuali e colori: mai saldi né transazioni.", cmCopyBtn: "Copia da un altro conto", cmShareBtn: "Condividi un modello", cmImportBtn: "Importa un modello", cmCopyTitle: "Copia da un altro conto", cmCopyPick: "Scegli il conto da cui copiare le categorie per «{name}».", cmNoOther: "Hai un solo conto. Crea un secondo conto per poter copiare le categorie dall'uno all'altro.", cmCount: "Categorie: {n}", cmShareTitle: "Condividi un modello", cmShareDesc: "Manda questo link (o il codice) a chi vuoi: vedrà un'anteprima e deciderà se applicarlo. Contiene solo nomi, percentuali e colori delle categorie di «{name}».", cmShareSystem: "Condividi…", cmCopyLink: "Copia il link", cmCopyCode: "Copia il codice", cmCopied: "Copiato ✓", cmCopyFail: "Non sono riuscito a copiare: tieni premuto sul testo e scegli «Copia».", cmShareMsg: "Il mio modello di categorie per Finbar:", cmImportTitle: "Importa un modello", cmImportDesc: "Incolla qui il codice o il link che hai ricevuto.", cmImportPh: "Codice o link", cmContinue: "Continua", cmBad: "Codice non valido. Controlla di averlo copiato per intero.", cmConfirmTitle: "Applicare queste categorie?", cmConfirmTo: "Conto di destinazione", cmWarnReplace: "ATTENZIONE: le categorie attuali del conto verranno sostituite e i saldi di categoria ricalcolati con le nuove percentuali. Il saldo totale non cambia.", cmWarnLearned: "ATTENZIONE: nel conto le parole imparate ({n}) verranno azzerate e dovranno essere reimparate.", cmWarnRecurring: "Entrate/uscite automatiche con una categoria che non esiste nel nuovo elenco: {n}. Passeranno a «tutte le categorie».", cmWarnDues: "Scadenze con una categoria che non esiste nel nuovo elenco: {n}. La categoria si sceglierà al momento del pagamento.", cmWarnUndo: "Le operazioni già registrate restano nello storico, ma non potranno più essere annullate.", cmApply: "Applica", cmCancel: "Annulla",
     bdMenu: "Budget", bdIntro: "Scegli quanto vuoi spendere al massimo in ogni categoria durante un periodo. Puoi sempre spendere di più: ti avviso al 25%, 50%, 75%, 85% e 100% del budget. Lascia vuota una categoria se non vuoi un budget.", bdPeriodTitle: "Periodo", bdPeriodMonth: "Mese", bdPeriodWeek: "Settimana", bdPeriodCustom: "Personalizzato", bdMonthStart: "Il periodo inizia il giorno", bdWeekNote: "La settimana va da lunedì a domenica.", bdEvery: "Ogni", bdUnitDays: "giorni", bdUnitWeeks: "settimane", bdFrom: "a partire dal", bdCurrent: "Periodo attuale: {from} – {to}", bdColCat: "Categoria", bdColBudget: "Budget", bdColSpent: "Speso", bdColDiff: "Differenza", bdMax: "max {n}", bdOver: "Oltre il massimo consentito", bdNoFunds: "Nessun fondo disponibile in questa categoria", bdTotal: "Totale", bdMaxHint: "Il massimo per ogni categoria è il {p}% dei soldi disponibili nel periodo (saldo della categoria + quanto hai già speso).", bdSave: "Salva budget", bdSaved: "Budget salvato ✓", bdSaveErr: "Alcuni budget superano il massimo consentito: correggili per salvare.", bdCardTitle: "Budget", bdAlertTitle: "{cat}: {p}% del budget", bdAlertTitleFull: "{cat}: budget raggiunto", bdAlertBody: "Hai speso {spent} su {budget}. Ti restano {left}.", bdAlertBodyZero: "Hai speso {spent} su {budget}. Non ti resta più nulla.", bdAlertBodyOver: "Hai speso {spent} su {budget}: sei oltre di {over}.", bdAlertClampTitle: "{cat}: budget ridotto", bdAlertClamp: "Nuovo periodo: il budget è sceso da {old} a {new}, perché il massimo è il {p}% dei soldi disponibili in questa categoria.",
+    tutMenu: "Tutorial", tutDesc: "Rivedi la visita guidata di Finbar: ti mostra saldo, categorie, codice di sincronizzazione, chat e storico. Puoi tornare indietro con la freccetta o saltarla in qualsiasi momento.", tutReplay: "Rivedi il tutorial", obBack: "Indietro",
     recurringMenuShort: "Entrate/uscite automatiche", settingsMenuHint: "Tocca una sezione per aprirla",
     currencyConverting: "Conversione in corso, un attimo…", currencyConvertError: "Impossibile convertire: serve una connessione internet, oppure il cambio per questa valuta non è al momento disponibile.",
     legalMenuLabel: "Privacy e Termini", legalTabPrivacy: "Privacy", legalTabTerms: "Termini", legalCheckboxLabel: "Ho letto e accetto la Privacy Policy e i Termini di Utilizzo", legalContinueBtn: "Continua", legalCourtesyNote: "Traduzione di cortesia — fa fede la versione in italiano.",
@@ -1055,6 +1068,7 @@ const UI = {
     saveCategoriesBtn: "Save categories", catErrorPrefix: "Can't complete this: the percentages add up to", catErrorSuffix: "%. They must add up to exactly 100%.",
     cmTitle: "Copy and share categories", cmDesc: "Reuse the same categories and percentages in another account or with someone else. Only names, percentages and colors are copied: never balances or transactions.", cmCopyBtn: "Copy from another account", cmShareBtn: "Share a template", cmImportBtn: "Import a template", cmCopyTitle: "Copy from another account", cmCopyPick: "Choose the account to copy categories from, for “{name}”.", cmNoOther: "You only have one account. Create a second account to copy categories between them.", cmCount: "Categories: {n}", cmShareTitle: "Share a template", cmShareDesc: "Send this link (or the code) to anyone: they'll see a preview and decide whether to apply it. It only contains the names, percentages and colors of the categories of “{name}”.", cmShareSystem: "Share…", cmCopyLink: "Copy link", cmCopyCode: "Copy code", cmCopied: "Copied ✓", cmCopyFail: "Couldn't copy automatically: press and hold the text and choose “Copy”.", cmShareMsg: "My category template for Finbar:", cmImportTitle: "Import a template", cmImportDesc: "Paste the code or link you received.", cmImportPh: "Code or link", cmContinue: "Continue", cmBad: "Invalid code. Make sure you copied all of it.", cmConfirmTitle: "Apply these categories?", cmConfirmTo: "Destination account", cmWarnReplace: "WARNING: this account's current categories will be replaced and the category balances recalculated with the new percentages. The total balance doesn't change.", cmWarnLearned: "WARNING: this account's learned words ({n}) will be reset and will have to be learned again.", cmWarnRecurring: "Automatic income/expense rules with a category that isn't in the new list: {n}. They'll switch to “all categories”.", cmWarnDues: "Due dates with a category that isn't in the new list: {n}. You'll choose the category when you pay.", cmWarnUndo: "Transactions already recorded stay in the history, but can no longer be undone.", cmApply: "Apply", cmCancel: "Cancel",
     bdMenu: "Budget", bdIntro: "Choose the most you want to spend in each category during a period. You can always spend more: I'll let you know at 25%, 50%, 75%, 85% and 100% of the budget. Leave a category empty if you don't want a budget for it.", bdPeriodTitle: "Period", bdPeriodMonth: "Month", bdPeriodWeek: "Week", bdPeriodCustom: "Custom", bdMonthStart: "The period starts on day", bdWeekNote: "The week runs from Monday to Sunday.", bdEvery: "Every", bdUnitDays: "days", bdUnitWeeks: "weeks", bdFrom: "starting on", bdCurrent: "Current period: {from} – {to}", bdColCat: "Category", bdColBudget: "Budget", bdColSpent: "Spent", bdColDiff: "Difference", bdMax: "max {n}", bdOver: "Above the maximum allowed", bdNoFunds: "No funds available in this category", bdTotal: "Total", bdMaxHint: "The maximum for each category is {p}% of the money available in the period (the category's balance + what you've already spent).", bdSave: "Save budget", bdSaved: "Budget saved ✓", bdSaveErr: "Some budgets exceed the maximum allowed: fix them to save.", bdCardTitle: "Budget", bdAlertTitle: "{cat}: {p}% of the budget", bdAlertTitleFull: "{cat}: budget reached", bdAlertBody: "You've spent {spent} of {budget}. {left} left.", bdAlertBodyZero: "You've spent {spent} of {budget}. Nothing left.", bdAlertBodyOver: "You've spent {spent} of {budget}: {over} over.", bdAlertClampTitle: "{cat}: budget reduced", bdAlertClamp: "New period: the budget went from {old} to {new}, because the maximum is {p}% of the money available in this category.",
+    tutMenu: "Tutorial", tutDesc: "Take the guided tour of Finbar again: it shows your balance, categories, sync code, chat and history. You can go back with the little arrow or skip it at any time.", tutReplay: "Replay the tutorial", obBack: "Back",
     recurringMenuShort: "Automatic income & expenses", settingsMenuHint: "Tap a section to open it",
     currencyConverting: "Converting, one moment…", currencyConvertError: "Couldn't convert: you need an internet connection, or the rate for this currency isn't available right now.",
     legalMenuLabel: "Privacy & Terms", legalTabPrivacy: "Privacy", legalTabTerms: "Terms", legalCheckboxLabel: "I have read and accept the Privacy Policy and Terms of Use", legalContinueBtn: "Continue", legalCourtesyNote: "Courtesy translation — the Italian version is authoritative.",
@@ -1103,6 +1117,7 @@ const UI = {
     saveCategoriesBtn: "Salvează categoriile", catErrorPrefix: "Operațiune imposibilă: procentele însumează", catErrorSuffix: "%. Trebuie să însumeze exact 100%.",
     cmTitle: "Copiază și partajează categoriile", cmDesc: "Folosește aceleași categorii și procente într-un alt cont sau cu o altă persoană. Se copiază doar numele, procentele și culorile: niciodată solduri sau tranzacții.", cmCopyBtn: "Copiază de la alt cont", cmShareBtn: "Partajează un model", cmImportBtn: "Importă un model", cmCopyTitle: "Copiază de la alt cont", cmCopyPick: "Alege contul din care copiezi categoriile pentru „{name}”.", cmNoOther: "Ai un singur cont. Creează un al doilea cont ca să poți copia categoriile de la unul la altul.", cmCount: "Categorii: {n}", cmShareTitle: "Partajează un model", cmShareDesc: "Trimite acest link (sau codul) cui vrei: va vedea o previzualizare și va decide dacă îl aplică. Conține doar numele, procentele și culorile categoriilor din „{name}”.", cmShareSystem: "Partajează…", cmCopyLink: "Copiază linkul", cmCopyCode: "Copiază codul", cmCopied: "Copiat ✓", cmCopyFail: "Nu am reușit să copiez: ține apăsat pe text și alege „Copiază”.", cmShareMsg: "Modelul meu de categorii pentru Finbar:", cmImportTitle: "Importă un model", cmImportDesc: "Lipește aici codul sau linkul primit.", cmImportPh: "Cod sau link", cmContinue: "Continuă", cmBad: "Cod invalid. Verifică să-l fi copiat în întregime.", cmConfirmTitle: "Aplici aceste categorii?", cmConfirmTo: "Contul de destinație", cmWarnReplace: "ATENȚIE: categoriile actuale ale contului vor fi înlocuite, iar soldurile categoriilor recalculate cu noile procente. Soldul total nu se schimbă.", cmWarnLearned: "ATENȚIE: cuvintele învățate ale contului ({n}) vor fi șterse și va trebui învățate din nou.", cmWarnRecurring: "Venituri/cheltuieli automate cu o categorie care nu există în noua listă: {n}. Vor trece la „toate categoriile”.", cmWarnDues: "Scadențe cu o categorie care nu există în noua listă: {n}. Categoria se va alege în momentul plății.", cmWarnUndo: "Operațiunile deja înregistrate rămân în istoric, dar nu vor mai putea fi anulate.", cmApply: "Aplică", cmCancel: "Anulează",
     bdMenu: "Buget", bdIntro: "Alege cât vrei să cheltuiești cel mult în fiecare categorie într-o perioadă. Poți oricând cheltui mai mult: te anunț la 25%, 50%, 75%, 85% și 100% din buget. Lasă o categorie goală dacă nu vrei buget pentru ea.", bdPeriodTitle: "Perioadă", bdPeriodMonth: "Lună", bdPeriodWeek: "Săptămână", bdPeriodCustom: "Personalizat", bdMonthStart: "Perioada începe în ziua", bdWeekNote: "Săptămâna merge de luni până duminică.", bdEvery: "La fiecare", bdUnitDays: "zile", bdUnitWeeks: "săptămâni", bdFrom: "începând cu", bdCurrent: "Perioada actuală: {from} – {to}", bdColCat: "Categorie", bdColBudget: "Buget", bdColSpent: "Cheltuit", bdColDiff: "Diferență", bdMax: "max {n}", bdOver: "Peste maximul permis", bdNoFunds: "Nu există fonduri disponibile în această categorie", bdTotal: "Total", bdMaxHint: "Maximul pentru fiecare categorie este {p}% din banii disponibili în perioadă (soldul categoriei + cât ai cheltuit deja).", bdSave: "Salvează bugetul", bdSaved: "Buget salvat ✓", bdSaveErr: "Unele bugete depășesc maximul permis: corectează-le ca să salvezi.", bdCardTitle: "Buget", bdAlertTitle: "{cat}: {p}% din buget", bdAlertTitleFull: "{cat}: buget atins", bdAlertBody: "Ai cheltuit {spent} din {budget}. Îți mai rămân {left}.", bdAlertBodyZero: "Ai cheltuit {spent} din {budget}. Nu mai ai nimic.", bdAlertBodyOver: "Ai cheltuit {spent} din {budget}: ești peste cu {over}.", bdAlertClampTitle: "{cat}: buget redus", bdAlertClamp: "Perioadă nouă: bugetul a scăzut de la {old} la {new}, pentru că maximul este {p}% din banii disponibili în această categorie.",
+    tutMenu: "Tutorial", tutDesc: "Reia turul ghidat al aplicației Finbar: îți arată soldul, categoriile, codul de sincronizare, chatul și istoricul. Poți merge înapoi cu săgeata sau îl poți sări oricând.", tutReplay: "Revezi tutorialul", obBack: "Înapoi",
     recurringMenuShort: "Venituri/cheltuieli automate", settingsMenuHint: "Atinge o secțiune pentru a o deschide",
     currencyConverting: "Conversie în curs, un moment…", currencyConvertError: "Conversie eșuată: ai nevoie de o conexiune la internet, sau cursul pentru această monedă nu este disponibil momentan.",
     legalMenuLabel: "Confidențialitate și Termeni", legalTabPrivacy: "Confidențialitate", legalTabTerms: "Termeni", legalCheckboxLabel: "Am citit și accept Politica de Confidențialitate și Termenii de Utilizare", legalContinueBtn: "Continuă", legalCourtesyNote: "Traducere de curtoazie — versiunea în italiană este de referință.",
@@ -1151,6 +1166,7 @@ const UI = {
     saveCategoriesBtn: "Сохранить категории", catErrorPrefix: "Невозможно выполнить: сумма процентов составляет", catErrorSuffix: "%. Сумма должна быть ровно 100%.",
     cmTitle: "Копирование и обмен категориями", cmDesc: "Используйте те же категории и проценты в другом счёте или поделитесь ими с другим человеком. Копируются только названия, проценты и цвета: никогда балансы или операции.", cmCopyBtn: "Скопировать из другого счёта", cmShareBtn: "Поделиться шаблоном", cmImportBtn: "Импортировать шаблон", cmCopyTitle: "Скопировать из другого счёта", cmCopyPick: "Выберите счёт, из которого скопировать категории для «{name}».", cmNoOther: "У вас только один счёт. Создайте второй счёт, чтобы копировать категории между ними.", cmCount: "Категорий: {n}", cmShareTitle: "Поделиться шаблоном", cmShareDesc: "Отправьте эту ссылку (или код) кому хотите: человек увидит предпросмотр и решит, применять ли его. В нём только названия, проценты и цвета категорий счёта «{name}».", cmShareSystem: "Поделиться…", cmCopyLink: "Копировать ссылку", cmCopyCode: "Копировать код", cmCopied: "Скопировано ✓", cmCopyFail: "Не удалось скопировать: удерживайте текст и выберите «Копировать».", cmShareMsg: "Мой шаблон категорий для Finbar:", cmImportTitle: "Импортировать шаблон", cmImportDesc: "Вставьте полученный код или ссылку.", cmImportPh: "Код или ссылка", cmContinue: "Продолжить", cmBad: "Неверный код. Проверьте, что вы скопировали его целиком.", cmConfirmTitle: "Применить эти категории?", cmConfirmTo: "Счёт назначения", cmWarnReplace: "ВНИМАНИЕ: текущие категории счёта будут заменены, а балансы категорий пересчитаны по новым процентам. Общий баланс не изменится.", cmWarnLearned: "ВНИМАНИЕ: изученные слова счёта ({n}) будут сброшены, и их придётся учить заново.", cmWarnRecurring: "Автоматических доходов/расходов, использовавших категории, которых нет в новом списке: {n}. Они перейдут на «все категории».", cmWarnDues: "Платежей по срокам, использовавших категории, которых нет в новом списке: {n}. Категорию нужно будет выбрать при оплате.", cmWarnUndo: "Уже записанные операции останутся в истории, но отменить их будет нельзя.", cmApply: "Применить", cmCancel: "Отмена",
     bdMenu: "Бюджет", bdIntro: "Выберите, сколько максимум вы хотите потратить в каждой категории за период. Тратить больше всё равно можно: я предупрежу при 25%, 50%, 75%, 85% и 100% бюджета. Оставьте категорию пустой, если бюджет для неё не нужен.", bdPeriodTitle: "Период", bdPeriodMonth: "Месяц", bdPeriodWeek: "Неделя", bdPeriodCustom: "Свой", bdMonthStart: "Период начинается с числа", bdWeekNote: "Неделя идёт с понедельника по воскресенье.", bdEvery: "Каждые", bdUnitDays: "дн.", bdUnitWeeks: "нед.", bdFrom: "начиная с", bdCurrent: "Текущий период: {from} – {to}", bdColCat: "Категория", bdColBudget: "Бюджет", bdColSpent: "Потрачено", bdColDiff: "Разница", bdMax: "макс. {n}", bdOver: "Больше допустимого максимума", bdNoFunds: "В этой категории нет доступных средств", bdTotal: "Итого", bdMaxHint: "Максимум для каждой категории — {p}% доступных за период денег (баланс категории + уже потраченное).", bdSave: "Сохранить бюджет", bdSaved: "Бюджет сохранён ✓", bdSaveErr: "Некоторые бюджеты превышают допустимый максимум: исправьте их, чтобы сохранить.", bdCardTitle: "Бюджет", bdAlertTitle: "{cat}: {p}% бюджета", bdAlertTitleFull: "{cat}: бюджет достигнут", bdAlertBody: "Потрачено {spent} из {budget}. Осталось {left}.", bdAlertBodyZero: "Потрачено {spent} из {budget}. Ничего не осталось.", bdAlertBodyOver: "Потрачено {spent} из {budget}: превышение на {over}.", bdAlertClampTitle: "{cat}: бюджет уменьшен", bdAlertClamp: "Новый период: бюджет снизился с {old} до {new}, так как максимум — {p}% доступных денег в этой категории.",
+    tutMenu: "Обучение", tutDesc: "Пройдите обзор Finbar ещё раз: он показывает баланс, категории, код синхронизации, чат и историю. Вернуться назад можно стрелкой, а пропустить — в любой момент.", tutReplay: "Пройти обучение заново", obBack: "Назад",
     recurringMenuShort: "Автоматические доходы и расходы", settingsMenuHint: "Нажмите на раздел, чтобы открыть его",
     currencyConverting: "Конвертация, один момент…", currencyConvertError: "Не удалось выполнить конвертацию: нужно подключение к интернету, либо курс для этой валюты сейчас недоступен.",
     legalMenuLabel: "Конфиденциальность и Условия", legalTabPrivacy: "Конфиденциальность", legalTabTerms: "Условия", legalCheckboxLabel: "Я прочитал(а) и принимаю Политику конфиденциальности и Условия использования", legalContinueBtn: "Продолжить", legalCourtesyNote: "Перевод для удобства — официальной является итальянская версия.",
@@ -1199,6 +1215,7 @@ const UI = {
     saveCategoriesBtn: "保存分类", catErrorPrefix: "无法完成：百分比总和为", catErrorSuffix: "%。总和必须正好是100%。",
     cmTitle: "复制和分享分类", cmDesc: "在另一个账户或与他人使用相同的分类和百分比。只会复制名称、百分比和颜色，绝不包含余额或交易记录。", cmCopyBtn: "从其他账户复制", cmShareBtn: "分享模板", cmImportBtn: "导入模板", cmCopyTitle: "从其他账户复制", cmCopyPick: "请选择要为“{name}”复制分类的来源账户。", cmNoOther: "你只有一个账户。创建第二个账户后才能在账户之间复制分类。", cmCount: "{n} 个分类", cmShareTitle: "分享模板", cmShareDesc: "把这个链接（或代码）发给任何人：对方会先看到预览，再决定是否应用。其中只包含“{name}”的分类名称、百分比和颜色。", cmShareSystem: "分享…", cmCopyLink: "复制链接", cmCopyCode: "复制代码", cmCopied: "已复制 ✓", cmCopyFail: "无法自动复制：请长按文字并选择“复制”。", cmShareMsg: "我的 Finbar 分类模板：", cmImportTitle: "导入模板", cmImportDesc: "请粘贴收到的代码或链接。", cmImportPh: "代码或链接", cmContinue: "继续", cmBad: "代码无效，请确认已完整复制。", cmConfirmTitle: "应用这些分类？", cmConfirmTo: "目标账户", cmWarnReplace: "注意：该账户当前的分类将被替换，各分类余额会按新百分比重新计算。总余额不变。", cmWarnLearned: "注意：该账户已学会的词（{n} 个）将被清除，需要重新学习。", cmWarnRecurring: "有 {n} 条自动收支使用了新列表中不存在的分类：它们将改为“所有分类”。", cmWarnDues: "有 {n} 笔到期事项使用了新列表中不存在的分类：付款时再选择分类。", cmWarnUndo: "已记录的交易会保留在历史中，但无法再撤销。", cmApply: "应用", cmCancel: "取消",
     bdMenu: "预算", bdIntro: "为每个分类设定一个周期内最多想花多少钱。你仍然可以超支：预算用到 25%、50%、75%、85% 和 100% 时我会提醒你。不想设预算的分类留空即可。", bdPeriodTitle: "周期", bdPeriodMonth: "按月", bdPeriodWeek: "按周", bdPeriodCustom: "自定义", bdMonthStart: "周期开始日（每月几号）", bdWeekNote: "每周从周一到周日。", bdEvery: "每", bdUnitDays: "天", bdUnitWeeks: "周", bdFrom: "起始日期", bdCurrent: "当前周期：{from} – {to}", bdColCat: "分类", bdColBudget: "预算", bdColSpent: "已花", bdColDiff: "差额", bdMax: "最多 {n}", bdOver: "超过允许的上限", bdNoFunds: "该分类没有可用资金", bdTotal: "合计", bdMaxHint: "每个分类的上限是周期内可用资金的 {p}%（分类余额加上已花的金额）。", bdSave: "保存预算", bdSaved: "预算已保存 ✓", bdSaveErr: "有些预算超过了允许的上限：请修改后再保存。", bdCardTitle: "预算", bdAlertTitle: "{cat}：已用预算的 {p}%", bdAlertTitleFull: "{cat}：预算已用完", bdAlertBody: "已花 {spent}，预算 {budget}，还剩 {left}。", bdAlertBodyZero: "已花 {spent}，预算 {budget}，已无剩余。", bdAlertBodyOver: "已花 {spent}，预算 {budget}，超出 {over}。", bdAlertClampTitle: "{cat}：预算已调低", bdAlertClamp: "新周期：预算从 {old} 降到 {new}，因为上限是该分类可用资金的 {p}%。",
+    tutMenu: "教程", tutDesc: "重新观看 Finbar 的引导教程：它会介绍余额、分类、同步码、聊天和历史记录。可以用小箭头返回上一步，也可以随时跳过。", tutReplay: "重新观看教程", obBack: "返回",
     recurringMenuShort: "自动收支", settingsMenuHint: "点击某个部分即可打开",
     currencyConverting: "正在转换，请稍候…", currencyConvertError: "无法转换：需要网络连接，或该货币当前没有可用汇率。",
     legalMenuLabel: "隐私与条款", legalTabPrivacy: "隐私政策", legalTabTerms: "使用条款", legalCheckboxLabel: "我已阅读并接受隐私政策和使用条款", legalContinueBtn: "继续", legalCourtesyNote: "礼节性翻译——以意大利文版本为准。",
@@ -1225,6 +1242,10 @@ const TOUR_STEPS = {
     { target: "pie", title: "Spese per categoria", text: "Questo grafico mostra come si dividono le tue spese tra le varie categorie. Tocca una fetta per evidenziarla." },
     { target: "sync", title: "Codice di sincronizzazione", text: "Conservalo con cura, come una password: ti serve per ritrovare i tuoi dati su un altro dispositivo. Chi lo conosce può leggerli e modificarli." },
     { target: "pct", title: "Percentuali per categoria", text: "Ogni categoria ha una percentuale del saldo totale, e devono sempre sommare a 100%. Puoi modificarle qui in qualsiasi momento e salvare con l'apposito pulsante." },
+    { target: "share", title: "Copia e condividi le categorie", text: "Riusa le stesse categorie e percentuali in un altro conto, oppure condividile con un'altra persona tramite un link: si copiano solo nomi, percentuali e colori." },
+    { target: "budget", title: "Budget", text: "Scegli quanto vuoi spendere al massimo in ogni categoria durante un periodo (mese, settimana o personalizzato). Ti avviso al 25%, 50%, 75%, 85% e 100%; il massimo è il 90% dei soldi della categoria." },
+    { target: "dues", title: "Scadenze e debiti", text: "Aggiungi i pagamenti da ricordare, anche a rate: li vedi in home e con «Pagato» si registrano. Puoi anche scrivere in chat «ricordami che il 23 novembre devo pagare 200»." },
+    { target: "notif", title: "Notifiche sul telefono", text: "Riepilogo, scadenze e budget possono arrivarti come notifica all'ora che scegli (serve la sincronizzazione). Sono tutte facoltative: decidi tu cosa ricevere." },
     { target: "chat", title: "Scrivi le tue spese", text: "Scrivi qui in linguaggio naturale (es. \"speso 15 in cibo\") oppure usa il microfono: ci pensa Finbar a registrare tutto da solo." },
     { target: "history", title: "Storico", text: "Qui trovi tutte le entrate e le uscite che hai registrato, in ordine cronologico." },
   ],
@@ -1233,6 +1254,10 @@ const TOUR_STEPS = {
     { target: "pie", title: "Spending by category", text: "This chart shows how your expenses are split across categories. Tap a slice to highlight it." },
     { target: "sync", title: "Sync code", text: "Keep it safe, like a password: you'll need it to find your data on another device. Anyone who knows it can read and change it." },
     { target: "pct", title: "Category percentages", text: "Each category has a percentage of the total balance, and they must always add up to 100%. You can edit them here anytime and save with the dedicated button." },
+    { target: "share", title: "Copy and share categories", text: "Reuse the same categories and percentages in another account, or share them with someone else through a link: only names, percentages and colors are copied." },
+    { target: "budget", title: "Budget", text: "Choose the most you want to spend in each category during a period (month, week or custom). I'll alert you at 25%, 50%, 75%, 85% and 100%; the maximum is 90% of the category's money." },
+    { target: "dues", title: "Due dates and debts", text: "Add payments to remember, even in installments: you'll see them on the home screen and “Paid” records them. You can also write in the chat “remind me on November 23 to pay 200”." },
+    { target: "notif", title: "Phone notifications", text: "Recap, due dates and budgets can reach you as a notification at the time you choose (sync required). They're all optional: you decide what to receive." },
     { target: "chat", title: "Log your expenses", text: "Type here in natural language (e.g. \"spent 15 on food\") or use the microphone: Finbar takes care of the rest." },
     { target: "history", title: "History", text: "Here you'll find every income and expense you've logged, in chronological order." },
   ],
@@ -1241,6 +1266,10 @@ const TOUR_STEPS = {
     { target: "pie", title: "Cheltuieli pe categorii", text: "Acest grafic arată cum se împart cheltuielile pe categorii. Atinge o felie pentru a o evidenția." },
     { target: "sync", title: "Codul de sincronizare", text: "Păstrează-l cu grijă, ca pe o parolă: îți trebuie pentru a-ți regăsi datele pe alt dispozitiv. Oricine îl cunoaște le poate citi și modifica." },
     { target: "pct", title: "Procentele categoriilor", text: "Fiecare categorie are un procent din soldul total, iar acestea trebuie să însumeze mereu 100%. Le poți modifica aici oricând și salva cu butonul dedicat." },
+    { target: "share", title: "Copiază și partajează categoriile", text: "Folosește aceleași categorii și procente într-un alt cont sau partajează-le cu altcineva printr-un link: se copiază doar numele, procentele și culorile." },
+    { target: "budget", title: "Buget", text: "Alege cât vrei să cheltuiești cel mult în fiecare categorie într-o perioadă (lună, săptămână sau personalizat). Te anunț la 25%, 50%, 75%, 85% și 100%; maximul este 90% din banii categoriei." },
+    { target: "dues", title: "Scadențe și datorii", text: "Adaugă plățile de ținut minte, chiar și în rate: le vezi pe pagina principală, iar cu „Plătit” se înregistrează. Poți scrie și în chat „amintește-mi că pe 23 noiembrie trebuie să plătesc 200”." },
+    { target: "notif", title: "Notificări pe telefon", text: "Rezumatul, scadențele și bugetele îți pot ajunge ca notificare la ora aleasă (este necesară sincronizarea). Toate sunt opționale: alegi tu ce primești." },
     { target: "chat", title: "Înregistrează-ți cheltuielile", text: "Scrie aici în limbaj natural (ex. \"am cheltuit 15 pe mâncare\") sau folosește microfonul: Finbar se ocupă de restul." },
     { target: "history", title: "Istoric", text: "Aici găsești toate veniturile și cheltuielile înregistrate, în ordine cronologică." },
   ],
@@ -1249,6 +1278,10 @@ const TOUR_STEPS = {
     { target: "pie", title: "Расходы по категориям", text: "Эта диаграмма показывает, как распределяются ваши расходы по категориям. Нажмите на сектор, чтобы выделить его." },
     { target: "sync", title: "Код синхронизации", text: "Храните его как пароль: он нужен, чтобы найти ваши данные на другом устройстве. Любой, кто его знает, может их читать и изменять." },
     { target: "pct", title: "Проценты категорий", text: "У каждой категории есть процент от общего баланса, и в сумме они всегда должны составлять 100%. Их можно изменить здесь в любой момент и сохранить соответствующей кнопкой." },
+    { target: "share", title: "Копирование и обмен категориями", text: "Используйте те же категории и проценты в другом счёте или поделитесь ими с другим человеком по ссылке: копируются только названия, проценты и цвета." },
+    { target: "budget", title: "Бюджет", text: "Выберите, сколько максимум вы хотите тратить в каждой категории за период (месяц, неделя или свой). Я предупрежу при 25%, 50%, 75%, 85% и 100%; максимум — 90% денег категории." },
+    { target: "dues", title: "Платежи и долги", text: "Добавляйте платежи, о которых нужно помнить, в том числе в рассрочку: они видны на главном экране, а «Оплачено» записывает их. Можно и написать в чате «напомни 23 ноября оплатить 200»." },
+    { target: "notif", title: "Уведомления на телефоне", text: "Сводка, платежи и бюджеты могут приходить уведомлением в выбранное время (нужна синхронизация). Всё необязательно: вы сами решаете, что получать." },
     { target: "chat", title: "Записывайте расходы", text: "Пишите здесь обычным языком (например, «потратил 15 на еду») или используйте микрофон: Finbar сделает всё остальное." },
     { target: "history", title: "История", text: "Здесь вы найдёте все записанные доходы и расходы в хронологическом порядке." },
   ],
@@ -1257,6 +1290,10 @@ const TOUR_STEPS = {
     { target: "pie", title: "按分类查看支出", text: "此图表显示你的支出如何按分类划分。点击某个扇形即可高亮显示。" },
     { target: "sync", title: "同步代码", text: "请像保管密码一样保管好它：换设备找回数据时会用到。任何知道它的人都能读取和修改数据。" },
     { target: "pct", title: "分类百分比", text: "每个分类都占总余额的一定百分比，总和必须始终为100%。你可以随时在这里修改，并用专门的按钮保存。" },
+    { target: "share", title: "复制和分享分类", text: "在另一个账户中使用相同的分类和百分比，或通过链接分享给他人：只会复制名称、百分比和颜色。" },
+    { target: "budget", title: "预算", text: "为每个分类设定一个周期（按月、按周或自定义）内最多想花多少钱。用到 25%、50%、75%、85% 和 100% 时我会提醒你；上限是该分类资金的 90%。" },
+    { target: "dues", title: "到期事项和债务", text: "添加需要记住的付款，也可以分期：它们会显示在首页，点“已付”即可记录。你也可以在聊天中输入“提醒我11月23日付200元”。" },
+    { target: "notif", title: "手机通知", text: "总结、到期事项和预算可以在你选择的时间以通知形式发送给你（需要同步）。全部为可选：由你决定接收什么。" },
     { target: "chat", title: "记录你的支出", text: "用自然语言在这里输入（例如「食品支出15」），或使用麦克风：剩下的交给 Finbar。" },
     { target: "history", title: "历史记录", text: "这里按时间顺序列出你记录的所有收入和支出。" },
   ],
@@ -1571,10 +1608,15 @@ export default function Finbar() {
   const [showLegalGate, setShowLegalGate] = useState(false);
   const [legalGateTab, setLegalGateTab] = useState("privacy");
   const [tourStep, setTourStep] = useState(null); // null = tour non attivo
+  const tourDirRef = useRef(1); // 1 = si va avanti, -1 = si torna indietro (serve a saltare nella direzione giusta i passi senza elemento)
   const [tourRect, setTourRect] = useState(null);
   const tourBalanceRef = useRef(null);
   const tourPieRef = useRef(null);
   const tourCategoriesRef = useRef(null);
+  const tourShareRef = useRef(null);
+  const tourBudgetRef = useRef(null);
+  const tourDuesRef = useRef(null);
+  const tourNotifRef = useRef(null);
   const tourChatInputRef = useRef(null);
   const tourHistoryRef = useRef(null);
   const [legalGateChecked, setLegalGateChecked] = useState(false);
@@ -2021,6 +2063,10 @@ export default function Finbar() {
     pie: tourPieRef,
     sync: codeInputRef,
     pct: tourCategoriesRef,
+    share: tourShareRef,
+    budget: tourBudgetRef,
+    dues: tourDuesRef,
+    notif: tourNotifRef,
     chat: tourChatInputRef,
     history: tourHistoryRef,
   }[target]);
@@ -2034,9 +2080,18 @@ export default function Finbar() {
     } else if (step.target === "sync") {
       setShowSettings(true);
       setSettingsSection("sync");
-    } else if (step.target === "pct") {
+    } else if (step.target === "pct" || step.target === "share") {
       setShowSettings(true);
       setSettingsSection("categories");
+    } else if (step.target === "budget") {
+      setShowSettings(true);
+      setSettingsSection("budget");
+    } else if (step.target === "dues") {
+      setShowSettings(true);
+      setSettingsSection("dues");
+    } else if (step.target === "notif") {
+      setShowSettings(true);
+      setSettingsSection("notifications");
     } else if (step.target === "chat") {
       setShowSettings(false);
       setTab("chat");
@@ -2046,10 +2101,20 @@ export default function Finbar() {
     }
   };
   const startTour = () => {
+    tourDirRef.current = 1;
     setTourStep(0);
     activateTourStep(0);
   };
+  // torna al passo precedente (la freccetta nella nuvoletta; al primo passo non c'è)
+  const tourPrev = () => {
+    if (tourStep === null) return;
+    if (tourStep <= 0) { tourDirRef.current = 1; tourNext(); return; }
+    tourDirRef.current = -1;
+    activateTourStep(tourStep - 1);
+    setTourStep(tourStep - 1);
+  };
   const tourNext = () => {
+    tourDirRef.current = 1;
     const steps = TOUR_STEPS[appLanguage] || TOUR_STEPS.it;
     setTourStep((s) => {
       const next = (s ?? -1) + 1;
@@ -2074,10 +2139,16 @@ export default function Finbar() {
     const measure = () => {
       const ref = getTourRef(step.target);
       if (ref && ref.current) {
-        setTourRect(ref.current.getBoundingClientRect());
+        if (["share", "budget", "dues", "notif"].includes(step.target) && ref.current.scrollIntoView) {
+          ref.current.scrollIntoView({ block: "center" });
+          setTimeout(() => { if (ref.current) setTourRect(ref.current.getBoundingClientRect()); }, 90);
+        } else {
+          setTourRect(ref.current.getBoundingClientRect());
+        }
       } else {
-        // l'elemento non esiste in questo momento (es. nessuna categoria con saldo > 0 da mostrare): salta lo step
-        tourNext();
+        // l'elemento non esiste in questo momento (es. nessuna categoria con saldo > 0 da mostrare): salta lo step,
+        // nella direzione in cui si stava andando
+        if (tourDirRef.current === -1) tourPrev(); else tourNext();
       }
     };
     const t1 = setTimeout(measure, 80);
@@ -2193,7 +2264,7 @@ export default function Finbar() {
 
   // ---- account actions ----
   const createAccount = (name, balance, currencyCode) => {
-    const acc = newAccount(name || "Conto", isNaN(balance) ? 0 : balance, currencyCode);
+    const acc = newAccount(name || "Conto", isNaN(balance) ? 0 : balance, currencyCode, appLanguage);
     const next = { ...accounts, [acc.id]: acc };
     persistAccounts(next, acc.id);
     setShowNewAccount(false);
@@ -3544,7 +3615,7 @@ export default function Finbar() {
         const step = steps[tourStep];
         if (!step) return null;
         const isLast = tourStep === steps.length - 1;
-        const inSettingsCtx = step.target === "sync" || step.target === "pct";
+        const inSettingsCtx = ["sync", "pct", "share", "budget", "dues", "notif"].includes(step.target);
         const r = tourRect;
         const pad = 6;
         const vw = window.innerWidth;
@@ -3573,6 +3644,11 @@ export default function Finbar() {
               <div style={{ fontSize: fs(14), fontWeight: 700, color: t.textStrong, marginBottom: 6 }}>{step.title}</div>
               <div style={{ fontSize: fs(12.5), color: t.textPrimary, lineHeight: 1.5, marginBottom: 14 }}>{step.text}</div>
               <div style={{ display: "flex", gap: 8 }}>
+                {tourStep > 0 && (
+                  <button onClick={tourPrev} aria-label={ui.obBack} style={{ width: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 9, border: `1.5px solid ${t.surfaceBorder}`, background: "transparent", color: t.textStrong, cursor: "pointer", padding: 0 }}>
+                    <ChevronLeft size={18} />
+                  </button>
+                )}
                 <button onClick={tourSkip} style={{ flex: 1, padding: "9px 0", borderRadius: 9, border: `1.5px solid ${t.surfaceBorder}`, background: "transparent", color: t.textMuted, fontSize: fs(12.5), fontWeight: 600, cursor: "pointer" }}>
                   {ui.obSkip}
                 </button>
@@ -3625,6 +3701,7 @@ export default function Finbar() {
             settingsSection === "categories" ? ui.categoriesTitle :
             settingsSection === "recurring" ? ui.recurringMenuShort :
             settingsSection === "budget" ? ui.bdMenu :
+          settingsSection === "tutorial" ? ui.tutMenu :
           settingsSection === "dues" ? trUI.duesMenu :
             settingsSection === "legal" ? ui.legalMenuLabel :
             ui.settingsTitle
@@ -3647,6 +3724,7 @@ export default function Finbar() {
                 ...(account ? [{ key: "budget", label: ui.bdMenu, icon: Target }] : []),
                 ...(account ? [{ key: "recurring", label: ui.recurringMenuShort, icon: Repeat }] : []),
                 ...(account ? [{ key: "dues", label: trUI.duesMenu, icon: Calendar }] : []),
+                ...(account ? [{ key: "tutorial", label: ui.tutMenu, icon: PlayCircle }] : []),
                 { key: "legal", label: ui.legalMenuLabel, icon: Shield },
               ].map((item) => (
                 <button
@@ -3803,7 +3881,7 @@ export default function Finbar() {
               )}
 
               {(
-                <div style={{ marginTop: 10, background: t.surfaceRow, border: `1px solid ${t.surfaceBorder}`, borderRadius: 12, padding: 14 }}>
+                <div ref={tourNotifRef} style={{ marginTop: 10, background: t.surfaceRow, border: `1px solid ${t.surfaceBorder}`, borderRadius: 12, padding: 14 }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontSize: fs(13), fontWeight: 600, color: t.textStrong, marginBottom: 4 }}>{trUI.pushLabel}</div>
@@ -3993,7 +4071,7 @@ export default function Finbar() {
                 {ui.saveCategoriesBtn}
               </button>
 
-              <div style={{ marginTop: 16, padding: 12, background: t.surfaceRow, border: `1px solid ${t.modalBorder}`, borderRadius: 12 }}>
+              <div ref={tourShareRef} style={{ marginTop: 16, padding: 12, background: t.surfaceRow, border: `1px solid ${t.modalBorder}`, borderRadius: 12 }}>
                 <div style={{ fontSize: fs(13), fontWeight: 700, color: t.textStrong, marginBottom: 4 }}>{ui.cmTitle}</div>
                 <div style={{ fontSize: fs(11.5), color: t.textMuted, lineHeight: 1.5, marginBottom: 10 }}>{ui.cmDesc}</div>
                 {[
@@ -4041,6 +4119,18 @@ export default function Finbar() {
             </>
           )}
 
+          {settingsSection === "tutorial" && account && (
+            <>
+              <div style={{ fontSize: fs(12.5), color: t.textMuted, lineHeight: 1.6, marginBottom: 16 }}>{ui.tutDesc}</div>
+              <button
+                onClick={() => { setShowSettings(false); startTour(); }}
+                style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "12px 0", borderRadius: 10, border: "none", background: t.accent, color: t.onAccent, fontSize: fs(13.5), fontWeight: 700, cursor: "pointer" }}
+              >
+                <PlayCircle size={16} /> {ui.tutReplay}
+              </button>
+            </>
+          )}
+
           {settingsSection === "budget" && account && budgetDraft && (() => {
             const d = budgetDraft;
             const setD = (patch) => { setBudgetDraft({ ...d, ...patch }); setBudgetErr(false); setBudgetSaved(false); };
@@ -4068,6 +4158,7 @@ export default function Finbar() {
             const sign = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + currency(Math.abs(v), cur);
             return (
               <>
+                <div ref={tourBudgetRef}>
                 <div style={{ ...small, lineHeight: 1.5, marginBottom: 12 }}>{ui.bdIntro}</div>
                 <div style={{ fontSize: fs(12.5), fontWeight: 700, color: t.textStrong, marginBottom: 6 }}>{ui.bdPeriodTitle}</div>
                 <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
@@ -4098,6 +4189,7 @@ export default function Finbar() {
                   </div>
                 )}
                 <div style={{ fontSize: fs(12), color: t.textStrong, marginBottom: 14 }}>{fillTpl(ui.bdCurrent, { from: formatDueDate(per.start, appLanguage), to: formatDueDate(per.end, appLanguage) })}</div>
+                </div>
 
                 <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "0 2px 6px", ...small }}>
                   <span style={{ flex: colW.name }}>{ui.bdColCat}</span>
@@ -4185,7 +4277,7 @@ export default function Finbar() {
             const editing = editingDueId ? list.find((d) => d.id === editingDueId) : null;
             return (
               <>
-                <div style={{ fontSize: fs(11.5), color: t.textMuted, marginBottom: 12, lineHeight: 1.5 }}>{trUI.duesIntro}</div>
+                <div ref={tourDuesRef} style={{ fontSize: fs(11.5), color: t.textMuted, marginBottom: 12, lineHeight: 1.5 }}>{trUI.duesIntro}</div>
                 {list.length === 0 && <div style={{ fontSize: fs(12), color: t.textMuted, marginBottom: 10, lineHeight: 1.5 }}>{trUI.duesEmpty}</div>}
                 <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 }}>
                   {list.map((d) => {
