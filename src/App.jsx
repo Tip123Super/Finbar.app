@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   Plus, Trash2, Wallet, Send, Mic, MicOff, Camera, X, Check, ArrowLeftRight,
-  Settings, MessageCircle, LayoutGrid, History, ChevronDown, ChevronRight, ChevronLeft, Palette, TrendingUp, TrendingDown, Volume2, Copy, Cloud, RefreshCw, KeyRound, Languages, Tag, Repeat, Shield, Type, Maximize2, Download, Table, FileText, Bell, RotateCcw, Archive, ChevronUp, Calendar, Pencil, Target, PlayCircle,
+  Settings, MessageCircle, LayoutGrid, History, ChevronDown, ChevronRight, ChevronLeft, Palette, TrendingUp, TrendingDown, Volume2, Copy, Cloud, RefreshCw, KeyRound, Languages, Tag, Repeat, Shield, Type, Maximize2, Download, Table, FileText, Bell, RotateCcw, Archive, ChevronUp, Calendar, Pencil, Target, PlayCircle, Lock,
 } from "lucide-react";
 import { PieChart, Pie, Cell, ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, LineChart, Line, ReferenceLine, CartesianGrid } from "recharts";
 import { scanReceiptWithTesseract } from "./receiptOcr";
 import { LEGAL_TEXT } from "./legalText.jsx";
 import { getDailyTip } from "./dailyTips";
 import { BUDGET_MAX_SHARE, localToday, periodFor, normalizePeriod, spentByCategory, capFor, hasBudget, budgetRows, validateItems, buildBudget, evaluateBudget } from "./budgetLogic";
+import { LockScreen, LockSettings } from "./accountLock.jsx";
 import { MODEL_PARAM, encodeModel, decodeModel, itemsFromAccount, planApply, applyPlan } from "./categoryModel";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -40,7 +41,7 @@ const PUSH_DUES_KEY = "finex:push-dues";
 const PUSH_BUDGET_KEY = "finex:push-budget";
 // Versione dell'app, mostrata in fondo al menu delle Impostazioni: serve a capire quale build gira sul telefono
 // (l'app installata può tenere in cache una versione vecchia). Da aggiornare a ogni rilascio.
-const APP_VERSION = "2026.11.20-a";
+const APP_VERSION = "2026.11.29-a";
 const fillTpl = (str, vars) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(v), str);
 // Chiave pubblica VAPID per le notifiche push (non è segreta; la privata sta solo nei segreti di Supabase).
 const VAPID_PUBLIC_KEY = "BKHQiTELxMKhcohPqrGfjcEOPtsbPu1Dp9-bkzEkNdJtoDl2MYebXYQZ9MEHvLK456oprllimPVV9jWIi5YMbCc";
@@ -1020,6 +1021,7 @@ const UI = {
     cmTitle: "Copia e condividi le categorie", cmDesc: "Riusa le stesse categorie e percentuali in un altro conto o con un'altra persona. Si copiano solo nomi, percentuali e colori: mai saldi né transazioni.", cmCopyBtn: "Copia da un altro conto", cmShareBtn: "Condividi un modello", cmImportBtn: "Importa un modello", cmCopyTitle: "Copia da un altro conto", cmCopyPick: "Scegli il conto da cui copiare le categorie per «{name}».", cmNoOther: "Hai un solo conto. Crea un secondo conto per poter copiare le categorie dall'uno all'altro.", cmCount: "Categorie: {n}", cmShareTitle: "Condividi un modello", cmShareDesc: "Manda questo link (o il codice) a chi vuoi: vedrà un'anteprima e deciderà se applicarlo. Contiene solo nomi, percentuali e colori delle categorie di «{name}».", cmShareSystem: "Condividi…", cmCopyLink: "Copia il link", cmCopyCode: "Copia il codice", cmCopied: "Copiato ✓", cmCopyFail: "Non sono riuscito a copiare: tieni premuto sul testo e scegli «Copia».", cmShareMsg: "Il mio modello di categorie per Finbar:", cmImportTitle: "Importa un modello", cmImportDesc: "Incolla qui il codice o il link che hai ricevuto.", cmImportPh: "Codice o link", cmContinue: "Continua", cmBad: "Codice non valido. Controlla di averlo copiato per intero.", cmConfirmTitle: "Applicare queste categorie?", cmConfirmTo: "Conto di destinazione", cmWarnReplace: "ATTENZIONE: le categorie attuali del conto verranno sostituite e i saldi di categoria ricalcolati con le nuove percentuali. Il saldo totale non cambia.", cmWarnLearned: "ATTENZIONE: nel conto le parole imparate ({n}) verranno azzerate e dovranno essere reimparate.", cmWarnRecurring: "Entrate/uscite automatiche con una categoria che non esiste nel nuovo elenco: {n}. Passeranno a «tutte le categorie».", cmWarnDues: "Scadenze con una categoria che non esiste nel nuovo elenco: {n}. La categoria si sceglierà al momento del pagamento.", cmWarnUndo: "Le operazioni già registrate restano nello storico, ma non potranno più essere annullate.", cmApply: "Applica", cmCancel: "Annulla",
     bdMenu: "Budget", bdIntro: "Scegli quanto vuoi spendere al massimo in ogni categoria durante un periodo. Puoi sempre spendere di più: ti avviso al 25%, 50%, 75%, 85% e 100% del budget. Lascia vuota una categoria se non vuoi un budget.", bdPeriodTitle: "Periodo", bdPeriodMonth: "Mese", bdPeriodWeek: "Settimana", bdPeriodCustom: "Personalizzato", bdMonthStart: "Il periodo inizia il giorno", bdWeekNote: "La settimana va da lunedì a domenica.", bdEvery: "Ogni", bdUnitDays: "giorni", bdUnitWeeks: "settimane", bdFrom: "a partire dal", bdCurrent: "Periodo attuale: {from} – {to}", bdColCat: "Categoria", bdColBudget: "Budget", bdColSpent: "Speso", bdColDiff: "Differenza", bdMax: "max {n}", bdOver: "Oltre il massimo consentito", bdNoFunds: "Nessun fondo disponibile in questa categoria", bdTotal: "Totale", bdMaxHint: "Il massimo per ogni categoria è il {p}% dei soldi disponibili nel periodo (saldo della categoria + quanto hai già speso).", bdSave: "Salva budget", bdSaved: "Budget salvato ✓", bdSaveErr: "Alcuni budget superano il massimo consentito: correggili per salvare.", bdCardTitle: "Budget", bdAlertTitle: "{cat}: {p}% del budget", bdAlertTitleFull: "{cat}: budget raggiunto", bdAlertBody: "Hai speso {spent} su {budget}. Ti restano {left}.", bdAlertBodyZero: "Hai speso {spent} su {budget}. Non ti resta più nulla.", bdAlertBodyOver: "Hai speso {spent} su {budget}: sei oltre di {over}.", bdAlertClampTitle: "{cat}: budget ridotto", bdAlertClamp: "Nuovo periodo: il budget è sceso da {old} a {new}, perché il massimo è il {p}% dei soldi disponibili in questa categoria.",
     tutMenu: "Tutorial", tutDesc: "Rivedi la visita guidata di Finbar: ti mostra saldo, categorie, codice di sincronizzazione, chat e storico. Puoi tornare indietro con la freccetta o saltarla in qualsiasi momento.", tutReplay: "Rivedi il tutorial", obBack: "Indietro",
+    lkMenu: "Password del conto", lkIntro: "Proteggi questo conto con una password: finché non la scrivi, nessun dato del conto è visibile. Vale solo per questo conto.", lkNote: "È un blocco nell'app: protegge da chi usa il tuo telefono, non è una cifratura. Le notifiche sul telefono mostrano i dati del conto anche se è bloccato: se non vuoi, attiva «Nascondi gli importi» nelle Notifiche.", lkRules: "Da 4 a 6 caratteri, solo lettere e numeri (maiuscole e minuscole contano).", lkNew: "Nuova password", lkRepeat: "Ripeti la password", lkCurrent: "Password attuale", lkSet: "Imposta password", lkChange: "Cambia password", lkRemove: "Rimuovi password", lkLockNow: "Blocca ora", lkCancel: "Annulla", lkOn: "Questo conto è protetto da password.", lkErrFormat: "La password deve avere da 4 a 6 caratteri: solo lettere e numeri.", lkErrMismatch: "Le due password non coincidono.", lkErrWrong: "Password errata.", lkErrWait: "Troppi tentativi. Riprova tra {n} secondi.", lkRecTitle: "Codice di recupero", lkRecDesc: "Scrivilo e conservalo in un posto sicuro: se dimentichi la password è l'unico modo per togliere il blocco. Non verrà mostrato di nuovo. La password si attiva solo dopo che confermi di averlo salvato.", lkRecCopy: "Copia il codice", lkRecCopied: "Copiato ✓", lkRecSaved: "Ho salvato il codice di recupero in un posto sicuro", lkRecDone: "Attiva la password", lkUnlock: "Sblocca", lkLockedDesc: "Scrivi la password per vedere i dati di questo conto.", lkForgot: "Password dimenticata?", lkRecDescInput: "Scrivi il codice di recupero che avevi salvato: toglierà il blocco da questo conto.", lkRecUse: "Rimuovi il blocco", lkRecWrong: "Codice di recupero errato.", lkBackToPwd: "Torna alla password", lkOtherAcc: "Usa un altro conto", lkShow: "Mostra", lkHide: "Nascondi", lkRemoved: "Password rimossa.", lkSavedMsg: "Password impostata ✓", lkChanged: "Password cambiata ✓", lkPassword: "Password",
     recurringMenuShort: "Entrate/uscite automatiche", settingsMenuHint: "Tocca una sezione per aprirla",
     currencyConverting: "Conversione in corso, un attimo…", currencyConvertError: "Impossibile convertire: serve una connessione internet, oppure il cambio per questa valuta non è al momento disponibile.",
     legalMenuLabel: "Privacy e Termini", legalTabPrivacy: "Privacy", legalTabTerms: "Termini", legalCheckboxLabel: "Ho letto e accetto la Privacy Policy e i Termini di Utilizzo", legalContinueBtn: "Continua", legalCourtesyNote: "Traduzione di cortesia — fa fede la versione in italiano.",
@@ -1069,6 +1071,7 @@ const UI = {
     cmTitle: "Copy and share categories", cmDesc: "Reuse the same categories and percentages in another account or with someone else. Only names, percentages and colors are copied: never balances or transactions.", cmCopyBtn: "Copy from another account", cmShareBtn: "Share a template", cmImportBtn: "Import a template", cmCopyTitle: "Copy from another account", cmCopyPick: "Choose the account to copy categories from, for “{name}”.", cmNoOther: "You only have one account. Create a second account to copy categories between them.", cmCount: "Categories: {n}", cmShareTitle: "Share a template", cmShareDesc: "Send this link (or the code) to anyone: they'll see a preview and decide whether to apply it. It only contains the names, percentages and colors of the categories of “{name}”.", cmShareSystem: "Share…", cmCopyLink: "Copy link", cmCopyCode: "Copy code", cmCopied: "Copied ✓", cmCopyFail: "Couldn't copy automatically: press and hold the text and choose “Copy”.", cmShareMsg: "My category template for Finbar:", cmImportTitle: "Import a template", cmImportDesc: "Paste the code or link you received.", cmImportPh: "Code or link", cmContinue: "Continue", cmBad: "Invalid code. Make sure you copied all of it.", cmConfirmTitle: "Apply these categories?", cmConfirmTo: "Destination account", cmWarnReplace: "WARNING: this account's current categories will be replaced and the category balances recalculated with the new percentages. The total balance doesn't change.", cmWarnLearned: "WARNING: this account's learned words ({n}) will be reset and will have to be learned again.", cmWarnRecurring: "Automatic income/expense rules with a category that isn't in the new list: {n}. They'll switch to “all categories”.", cmWarnDues: "Due dates with a category that isn't in the new list: {n}. You'll choose the category when you pay.", cmWarnUndo: "Transactions already recorded stay in the history, but can no longer be undone.", cmApply: "Apply", cmCancel: "Cancel",
     bdMenu: "Budget", bdIntro: "Choose the most you want to spend in each category during a period. You can always spend more: I'll let you know at 25%, 50%, 75%, 85% and 100% of the budget. Leave a category empty if you don't want a budget for it.", bdPeriodTitle: "Period", bdPeriodMonth: "Month", bdPeriodWeek: "Week", bdPeriodCustom: "Custom", bdMonthStart: "The period starts on day", bdWeekNote: "The week runs from Monday to Sunday.", bdEvery: "Every", bdUnitDays: "days", bdUnitWeeks: "weeks", bdFrom: "starting on", bdCurrent: "Current period: {from} – {to}", bdColCat: "Category", bdColBudget: "Budget", bdColSpent: "Spent", bdColDiff: "Difference", bdMax: "max {n}", bdOver: "Above the maximum allowed", bdNoFunds: "No funds available in this category", bdTotal: "Total", bdMaxHint: "The maximum for each category is {p}% of the money available in the period (the category's balance + what you've already spent).", bdSave: "Save budget", bdSaved: "Budget saved ✓", bdSaveErr: "Some budgets exceed the maximum allowed: fix them to save.", bdCardTitle: "Budget", bdAlertTitle: "{cat}: {p}% of the budget", bdAlertTitleFull: "{cat}: budget reached", bdAlertBody: "You've spent {spent} of {budget}. {left} left.", bdAlertBodyZero: "You've spent {spent} of {budget}. Nothing left.", bdAlertBodyOver: "You've spent {spent} of {budget}: {over} over.", bdAlertClampTitle: "{cat}: budget reduced", bdAlertClamp: "New period: the budget went from {old} to {new}, because the maximum is {p}% of the money available in this category.",
     tutMenu: "Tutorial", tutDesc: "Take the guided tour of Finbar again: it shows your balance, categories, sync code, chat and history. You can go back with the little arrow or skip it at any time.", tutReplay: "Replay the tutorial", obBack: "Back",
+    lkMenu: "Account password", lkIntro: "Protect this account with a password: until you enter it, none of the account's data is visible. It applies to this account only.", lkNote: "This is a lock inside the app: it protects against anyone using your phone, it is not encryption. Phone notifications show the account's data even when it is locked: if you don't want that, turn on “Hide amounts” in Notifications.", lkRules: "4 to 6 characters, letters and numbers only (upper and lower case count).", lkNew: "New password", lkRepeat: "Repeat the password", lkCurrent: "Current password", lkSet: "Set password", lkChange: "Change password", lkRemove: "Remove password", lkLockNow: "Lock now", lkCancel: "Cancel", lkOn: "This account is protected by a password.", lkErrFormat: "The password must be 4 to 6 characters: letters and numbers only.", lkErrMismatch: "The two passwords don't match.", lkErrWrong: "Wrong password.", lkErrWait: "Too many attempts. Try again in {n} seconds.", lkRecTitle: "Recovery code", lkRecDesc: "Write it down and keep it somewhere safe: if you forget the password it's the only way to remove the lock. It won't be shown again. The password only turns on after you confirm you've saved it.", lkRecCopy: "Copy the code", lkRecCopied: "Copied ✓", lkRecSaved: "I've saved the recovery code somewhere safe", lkRecDone: "Turn on the password", lkUnlock: "Unlock", lkLockedDesc: "Enter the password to see this account's data.", lkForgot: "Forgot the password?", lkRecDescInput: "Enter the recovery code you saved: it will remove the lock from this account.", lkRecUse: "Remove the lock", lkRecWrong: "Wrong recovery code.", lkBackToPwd: "Back to the password", lkOtherAcc: "Use another account", lkShow: "Show", lkHide: "Hide", lkRemoved: "Password removed.", lkSavedMsg: "Password set ✓", lkChanged: "Password changed ✓", lkPassword: "Password",
     recurringMenuShort: "Automatic income & expenses", settingsMenuHint: "Tap a section to open it",
     currencyConverting: "Converting, one moment…", currencyConvertError: "Couldn't convert: you need an internet connection, or the rate for this currency isn't available right now.",
     legalMenuLabel: "Privacy & Terms", legalTabPrivacy: "Privacy", legalTabTerms: "Terms", legalCheckboxLabel: "I have read and accept the Privacy Policy and Terms of Use", legalContinueBtn: "Continue", legalCourtesyNote: "Courtesy translation — the Italian version is authoritative.",
@@ -1118,6 +1121,7 @@ const UI = {
     cmTitle: "Copiază și partajează categoriile", cmDesc: "Folosește aceleași categorii și procente într-un alt cont sau cu o altă persoană. Se copiază doar numele, procentele și culorile: niciodată solduri sau tranzacții.", cmCopyBtn: "Copiază de la alt cont", cmShareBtn: "Partajează un model", cmImportBtn: "Importă un model", cmCopyTitle: "Copiază de la alt cont", cmCopyPick: "Alege contul din care copiezi categoriile pentru „{name}”.", cmNoOther: "Ai un singur cont. Creează un al doilea cont ca să poți copia categoriile de la unul la altul.", cmCount: "Categorii: {n}", cmShareTitle: "Partajează un model", cmShareDesc: "Trimite acest link (sau codul) cui vrei: va vedea o previzualizare și va decide dacă îl aplică. Conține doar numele, procentele și culorile categoriilor din „{name}”.", cmShareSystem: "Partajează…", cmCopyLink: "Copiază linkul", cmCopyCode: "Copiază codul", cmCopied: "Copiat ✓", cmCopyFail: "Nu am reușit să copiez: ține apăsat pe text și alege „Copiază”.", cmShareMsg: "Modelul meu de categorii pentru Finbar:", cmImportTitle: "Importă un model", cmImportDesc: "Lipește aici codul sau linkul primit.", cmImportPh: "Cod sau link", cmContinue: "Continuă", cmBad: "Cod invalid. Verifică să-l fi copiat în întregime.", cmConfirmTitle: "Aplici aceste categorii?", cmConfirmTo: "Contul de destinație", cmWarnReplace: "ATENȚIE: categoriile actuale ale contului vor fi înlocuite, iar soldurile categoriilor recalculate cu noile procente. Soldul total nu se schimbă.", cmWarnLearned: "ATENȚIE: cuvintele învățate ale contului ({n}) vor fi șterse și va trebui învățate din nou.", cmWarnRecurring: "Venituri/cheltuieli automate cu o categorie care nu există în noua listă: {n}. Vor trece la „toate categoriile”.", cmWarnDues: "Scadențe cu o categorie care nu există în noua listă: {n}. Categoria se va alege în momentul plății.", cmWarnUndo: "Operațiunile deja înregistrate rămân în istoric, dar nu vor mai putea fi anulate.", cmApply: "Aplică", cmCancel: "Anulează",
     bdMenu: "Buget", bdIntro: "Alege cât vrei să cheltuiești cel mult în fiecare categorie într-o perioadă. Poți oricând cheltui mai mult: te anunț la 25%, 50%, 75%, 85% și 100% din buget. Lasă o categorie goală dacă nu vrei buget pentru ea.", bdPeriodTitle: "Perioadă", bdPeriodMonth: "Lună", bdPeriodWeek: "Săptămână", bdPeriodCustom: "Personalizat", bdMonthStart: "Perioada începe în ziua", bdWeekNote: "Săptămâna merge de luni până duminică.", bdEvery: "La fiecare", bdUnitDays: "zile", bdUnitWeeks: "săptămâni", bdFrom: "începând cu", bdCurrent: "Perioada actuală: {from} – {to}", bdColCat: "Categorie", bdColBudget: "Buget", bdColSpent: "Cheltuit", bdColDiff: "Diferență", bdMax: "max {n}", bdOver: "Peste maximul permis", bdNoFunds: "Nu există fonduri disponibile în această categorie", bdTotal: "Total", bdMaxHint: "Maximul pentru fiecare categorie este {p}% din banii disponibili în perioadă (soldul categoriei + cât ai cheltuit deja).", bdSave: "Salvează bugetul", bdSaved: "Buget salvat ✓", bdSaveErr: "Unele bugete depășesc maximul permis: corectează-le ca să salvezi.", bdCardTitle: "Buget", bdAlertTitle: "{cat}: {p}% din buget", bdAlertTitleFull: "{cat}: buget atins", bdAlertBody: "Ai cheltuit {spent} din {budget}. Îți mai rămân {left}.", bdAlertBodyZero: "Ai cheltuit {spent} din {budget}. Nu mai ai nimic.", bdAlertBodyOver: "Ai cheltuit {spent} din {budget}: ești peste cu {over}.", bdAlertClampTitle: "{cat}: buget redus", bdAlertClamp: "Perioadă nouă: bugetul a scăzut de la {old} la {new}, pentru că maximul este {p}% din banii disponibili în această categorie.",
     tutMenu: "Tutorial", tutDesc: "Reia turul ghidat al aplicației Finbar: îți arată soldul, categoriile, codul de sincronizare, chatul și istoricul. Poți merge înapoi cu săgeata sau îl poți sări oricând.", tutReplay: "Revezi tutorialul", obBack: "Înapoi",
+    lkMenu: "Parola contului", lkIntro: "Protejează acest cont cu o parolă: până nu o scrii, nicio dată a contului nu este vizibilă. Se aplică doar acestui cont.", lkNote: "Este un blocaj în aplicație: te protejează de cei care folosesc telefonul tău, nu este criptare. Notificările de pe telefon arată datele contului chiar dacă este blocat: dacă nu vrei, activează „Ascunde sumele” în Notificări.", lkRules: "De la 4 la 6 caractere, doar litere și cifre (contează majusculele și minusculele).", lkNew: "Parolă nouă", lkRepeat: "Repetă parola", lkCurrent: "Parola actuală", lkSet: "Setează parola", lkChange: "Schimbă parola", lkRemove: "Elimină parola", lkLockNow: "Blochează acum", lkCancel: "Anulează", lkOn: "Acest cont este protejat cu parolă.", lkErrFormat: "Parola trebuie să aibă 4–6 caractere: doar litere și cifre.", lkErrMismatch: "Cele două parole nu coincid.", lkErrWrong: "Parolă greșită.", lkErrWait: "Prea multe încercări. Încearcă din nou peste {n} secunde.", lkRecTitle: "Cod de recuperare", lkRecDesc: "Notează-l și păstrează-l într-un loc sigur: dacă uiți parola, este singura cale de a elimina blocajul. Nu va mai fi afișat. Parola se activează doar după ce confirmi că l-ai salvat.", lkRecCopy: "Copiază codul", lkRecCopied: "Copiat ✓", lkRecSaved: "Am salvat codul de recuperare într-un loc sigur", lkRecDone: "Activează parola", lkUnlock: "Deblochează", lkLockedDesc: "Scrie parola ca să vezi datele acestui cont.", lkForgot: "Ai uitat parola?", lkRecDescInput: "Scrie codul de recuperare pe care l-ai salvat: va elimina blocajul acestui cont.", lkRecUse: "Elimină blocajul", lkRecWrong: "Cod de recuperare greșit.", lkBackToPwd: "Înapoi la parolă", lkOtherAcc: "Folosește alt cont", lkShow: "Arată", lkHide: "Ascunde", lkRemoved: "Parolă eliminată.", lkSavedMsg: "Parolă setată ✓", lkChanged: "Parolă schimbată ✓", lkPassword: "Parolă",
     recurringMenuShort: "Venituri/cheltuieli automate", settingsMenuHint: "Atinge o secțiune pentru a o deschide",
     currencyConverting: "Conversie în curs, un moment…", currencyConvertError: "Conversie eșuată: ai nevoie de o conexiune la internet, sau cursul pentru această monedă nu este disponibil momentan.",
     legalMenuLabel: "Confidențialitate și Termeni", legalTabPrivacy: "Confidențialitate", legalTabTerms: "Termeni", legalCheckboxLabel: "Am citit și accept Politica de Confidențialitate și Termenii de Utilizare", legalContinueBtn: "Continuă", legalCourtesyNote: "Traducere de curtoazie — versiunea în italiană este de referință.",
@@ -1167,6 +1171,7 @@ const UI = {
     cmTitle: "Копирование и обмен категориями", cmDesc: "Используйте те же категории и проценты в другом счёте или поделитесь ими с другим человеком. Копируются только названия, проценты и цвета: никогда балансы или операции.", cmCopyBtn: "Скопировать из другого счёта", cmShareBtn: "Поделиться шаблоном", cmImportBtn: "Импортировать шаблон", cmCopyTitle: "Скопировать из другого счёта", cmCopyPick: "Выберите счёт, из которого скопировать категории для «{name}».", cmNoOther: "У вас только один счёт. Создайте второй счёт, чтобы копировать категории между ними.", cmCount: "Категорий: {n}", cmShareTitle: "Поделиться шаблоном", cmShareDesc: "Отправьте эту ссылку (или код) кому хотите: человек увидит предпросмотр и решит, применять ли его. В нём только названия, проценты и цвета категорий счёта «{name}».", cmShareSystem: "Поделиться…", cmCopyLink: "Копировать ссылку", cmCopyCode: "Копировать код", cmCopied: "Скопировано ✓", cmCopyFail: "Не удалось скопировать: удерживайте текст и выберите «Копировать».", cmShareMsg: "Мой шаблон категорий для Finbar:", cmImportTitle: "Импортировать шаблон", cmImportDesc: "Вставьте полученный код или ссылку.", cmImportPh: "Код или ссылка", cmContinue: "Продолжить", cmBad: "Неверный код. Проверьте, что вы скопировали его целиком.", cmConfirmTitle: "Применить эти категории?", cmConfirmTo: "Счёт назначения", cmWarnReplace: "ВНИМАНИЕ: текущие категории счёта будут заменены, а балансы категорий пересчитаны по новым процентам. Общий баланс не изменится.", cmWarnLearned: "ВНИМАНИЕ: изученные слова счёта ({n}) будут сброшены, и их придётся учить заново.", cmWarnRecurring: "Автоматических доходов/расходов, использовавших категории, которых нет в новом списке: {n}. Они перейдут на «все категории».", cmWarnDues: "Платежей по срокам, использовавших категории, которых нет в новом списке: {n}. Категорию нужно будет выбрать при оплате.", cmWarnUndo: "Уже записанные операции останутся в истории, но отменить их будет нельзя.", cmApply: "Применить", cmCancel: "Отмена",
     bdMenu: "Бюджет", bdIntro: "Выберите, сколько максимум вы хотите потратить в каждой категории за период. Тратить больше всё равно можно: я предупрежу при 25%, 50%, 75%, 85% и 100% бюджета. Оставьте категорию пустой, если бюджет для неё не нужен.", bdPeriodTitle: "Период", bdPeriodMonth: "Месяц", bdPeriodWeek: "Неделя", bdPeriodCustom: "Свой", bdMonthStart: "Период начинается с числа", bdWeekNote: "Неделя идёт с понедельника по воскресенье.", bdEvery: "Каждые", bdUnitDays: "дн.", bdUnitWeeks: "нед.", bdFrom: "начиная с", bdCurrent: "Текущий период: {from} – {to}", bdColCat: "Категория", bdColBudget: "Бюджет", bdColSpent: "Потрачено", bdColDiff: "Разница", bdMax: "макс. {n}", bdOver: "Больше допустимого максимума", bdNoFunds: "В этой категории нет доступных средств", bdTotal: "Итого", bdMaxHint: "Максимум для каждой категории — {p}% доступных за период денег (баланс категории + уже потраченное).", bdSave: "Сохранить бюджет", bdSaved: "Бюджет сохранён ✓", bdSaveErr: "Некоторые бюджеты превышают допустимый максимум: исправьте их, чтобы сохранить.", bdCardTitle: "Бюджет", bdAlertTitle: "{cat}: {p}% бюджета", bdAlertTitleFull: "{cat}: бюджет достигнут", bdAlertBody: "Потрачено {spent} из {budget}. Осталось {left}.", bdAlertBodyZero: "Потрачено {spent} из {budget}. Ничего не осталось.", bdAlertBodyOver: "Потрачено {spent} из {budget}: превышение на {over}.", bdAlertClampTitle: "{cat}: бюджет уменьшен", bdAlertClamp: "Новый период: бюджет снизился с {old} до {new}, так как максимум — {p}% доступных денег в этой категории.",
     tutMenu: "Обучение", tutDesc: "Пройдите обзор Finbar ещё раз: он показывает баланс, категории, код синхронизации, чат и историю. Вернуться назад можно стрелкой, а пропустить — в любой момент.", tutReplay: "Пройти обучение заново", obBack: "Назад",
+    lkMenu: "Пароль счёта", lkIntro: "Защитите этот счёт паролем: пока вы его не введёте, данные счёта не видны. Действует только для этого счёта.", lkNote: "Это блокировка внутри приложения: она защищает от тех, кто пользуется вашим телефоном, но это не шифрование. Уведомления на телефоне показывают данные счёта, даже если он заблокирован: если не хотите, включите «Скрывать суммы» в разделе «Уведомления».", lkRules: "От 4 до 6 символов, только буквы и цифры (регистр важен).", lkNew: "Новый пароль", lkRepeat: "Повторите пароль", lkCurrent: "Текущий пароль", lkSet: "Задать пароль", lkChange: "Сменить пароль", lkRemove: "Удалить пароль", lkLockNow: "Заблокировать сейчас", lkCancel: "Отмена", lkOn: "Этот счёт защищён паролем.", lkErrFormat: "Пароль должен содержать от 4 до 6 символов: только буквы и цифры.", lkErrMismatch: "Пароли не совпадают.", lkErrWrong: "Неверный пароль.", lkErrWait: "Слишком много попыток. Повторите через {n} сек.", lkRecTitle: "Код восстановления", lkRecDesc: "Запишите его и храните в надёжном месте: если вы забудете пароль, это единственный способ снять блокировку. Больше он показан не будет. Пароль включится только после того, как вы подтвердите, что сохранили код.", lkRecCopy: "Скопировать код", lkRecCopied: "Скопировано ✓", lkRecSaved: "Я сохранил(а) код восстановления в надёжном месте", lkRecDone: "Включить пароль", lkUnlock: "Разблокировать", lkLockedDesc: "Введите пароль, чтобы увидеть данные этого счёта.", lkForgot: "Забыли пароль?", lkRecDescInput: "Введите сохранённый код восстановления: он снимет блокировку с этого счёта.", lkRecUse: "Снять блокировку", lkRecWrong: "Неверный код восстановления.", lkBackToPwd: "Назад к паролю", lkOtherAcc: "Использовать другой счёт", lkShow: "Показать", lkHide: "Скрыть", lkRemoved: "Пароль удалён.", lkSavedMsg: "Пароль задан ✓", lkChanged: "Пароль изменён ✓", lkPassword: "Пароль",
     recurringMenuShort: "Автоматические доходы и расходы", settingsMenuHint: "Нажмите на раздел, чтобы открыть его",
     currencyConverting: "Конвертация, один момент…", currencyConvertError: "Не удалось выполнить конвертацию: нужно подключение к интернету, либо курс для этой валюты сейчас недоступен.",
     legalMenuLabel: "Конфиденциальность и Условия", legalTabPrivacy: "Конфиденциальность", legalTabTerms: "Условия", legalCheckboxLabel: "Я прочитал(а) и принимаю Политику конфиденциальности и Условия использования", legalContinueBtn: "Продолжить", legalCourtesyNote: "Перевод для удобства — официальной является итальянская версия.",
@@ -1216,6 +1221,7 @@ const UI = {
     cmTitle: "复制和分享分类", cmDesc: "在另一个账户或与他人使用相同的分类和百分比。只会复制名称、百分比和颜色，绝不包含余额或交易记录。", cmCopyBtn: "从其他账户复制", cmShareBtn: "分享模板", cmImportBtn: "导入模板", cmCopyTitle: "从其他账户复制", cmCopyPick: "请选择要为“{name}”复制分类的来源账户。", cmNoOther: "你只有一个账户。创建第二个账户后才能在账户之间复制分类。", cmCount: "{n} 个分类", cmShareTitle: "分享模板", cmShareDesc: "把这个链接（或代码）发给任何人：对方会先看到预览，再决定是否应用。其中只包含“{name}”的分类名称、百分比和颜色。", cmShareSystem: "分享…", cmCopyLink: "复制链接", cmCopyCode: "复制代码", cmCopied: "已复制 ✓", cmCopyFail: "无法自动复制：请长按文字并选择“复制”。", cmShareMsg: "我的 Finbar 分类模板：", cmImportTitle: "导入模板", cmImportDesc: "请粘贴收到的代码或链接。", cmImportPh: "代码或链接", cmContinue: "继续", cmBad: "代码无效，请确认已完整复制。", cmConfirmTitle: "应用这些分类？", cmConfirmTo: "目标账户", cmWarnReplace: "注意：该账户当前的分类将被替换，各分类余额会按新百分比重新计算。总余额不变。", cmWarnLearned: "注意：该账户已学会的词（{n} 个）将被清除，需要重新学习。", cmWarnRecurring: "有 {n} 条自动收支使用了新列表中不存在的分类：它们将改为“所有分类”。", cmWarnDues: "有 {n} 笔到期事项使用了新列表中不存在的分类：付款时再选择分类。", cmWarnUndo: "已记录的交易会保留在历史中，但无法再撤销。", cmApply: "应用", cmCancel: "取消",
     bdMenu: "预算", bdIntro: "为每个分类设定一个周期内最多想花多少钱。你仍然可以超支：预算用到 25%、50%、75%、85% 和 100% 时我会提醒你。不想设预算的分类留空即可。", bdPeriodTitle: "周期", bdPeriodMonth: "按月", bdPeriodWeek: "按周", bdPeriodCustom: "自定义", bdMonthStart: "周期开始日（每月几号）", bdWeekNote: "每周从周一到周日。", bdEvery: "每", bdUnitDays: "天", bdUnitWeeks: "周", bdFrom: "起始日期", bdCurrent: "当前周期：{from} – {to}", bdColCat: "分类", bdColBudget: "预算", bdColSpent: "已花", bdColDiff: "差额", bdMax: "最多 {n}", bdOver: "超过允许的上限", bdNoFunds: "该分类没有可用资金", bdTotal: "合计", bdMaxHint: "每个分类的上限是周期内可用资金的 {p}%（分类余额加上已花的金额）。", bdSave: "保存预算", bdSaved: "预算已保存 ✓", bdSaveErr: "有些预算超过了允许的上限：请修改后再保存。", bdCardTitle: "预算", bdAlertTitle: "{cat}：已用预算的 {p}%", bdAlertTitleFull: "{cat}：预算已用完", bdAlertBody: "已花 {spent}，预算 {budget}，还剩 {left}。", bdAlertBodyZero: "已花 {spent}，预算 {budget}，已无剩余。", bdAlertBodyOver: "已花 {spent}，预算 {budget}，超出 {over}。", bdAlertClampTitle: "{cat}：预算已调低", bdAlertClamp: "新周期：预算从 {old} 降到 {new}，因为上限是该分类可用资金的 {p}%。",
     tutMenu: "教程", tutDesc: "重新观看 Finbar 的引导教程：它会介绍余额、分类、同步码、聊天和历史记录。可以用小箭头返回上一步，也可以随时跳过。", tutReplay: "重新观看教程", obBack: "返回",
+    lkMenu: "账户密码", lkIntro: "用密码保护此账户：在输入密码之前，账户的任何数据都不可见。仅对此账户有效。", lkNote: "这是应用内的锁定：能防止他人使用你的手机查看，但不是加密。即使账户已锁定，手机通知仍会显示该账户的数据：如果不想这样，请在“通知”中开启“隐藏金额”。", lkRules: "4 到 6 个字符，仅限字母和数字（区分大小写）。", lkNew: "新密码", lkRepeat: "再次输入密码", lkCurrent: "当前密码", lkSet: "设置密码", lkChange: "修改密码", lkRemove: "移除密码", lkLockNow: "立即锁定", lkCancel: "取消", lkOn: "此账户已受密码保护。", lkErrFormat: "密码须为 4 到 6 个字符：仅限字母和数字。", lkErrMismatch: "两次输入的密码不一致。", lkErrWrong: "密码错误。", lkErrWait: "尝试次数过多，请 {n} 秒后再试。", lkRecTitle: "恢复码", lkRecDesc: "请抄写并保存在安全的地方：如果忘记密码，这是解除锁定的唯一方法。它不会再次显示。只有在你确认已保存后，密码才会启用。", lkRecCopy: "复制恢复码", lkRecCopied: "已复制 ✓", lkRecSaved: "我已把恢复码保存在安全的地方", lkRecDone: "启用密码", lkUnlock: "解锁", lkLockedDesc: "输入密码以查看此账户的数据。", lkForgot: "忘记密码？", lkRecDescInput: "输入你保存的恢复码：它将解除此账户的锁定。", lkRecUse: "解除锁定", lkRecWrong: "恢复码错误。", lkBackToPwd: "返回密码", lkOtherAcc: "使用其他账户", lkShow: "显示", lkHide: "隐藏", lkRemoved: "密码已移除。", lkSavedMsg: "密码已设置 ✓", lkChanged: "密码已修改 ✓", lkPassword: "密码",
     recurringMenuShort: "自动收支", settingsMenuHint: "点击某个部分即可打开",
     currencyConverting: "正在转换，请稍候…", currencyConvertError: "无法转换：需要网络连接，或该货币当前没有可用汇率。",
     legalMenuLabel: "隐私与条款", legalTabPrivacy: "隐私政策", legalTabTerms: "使用条款", legalCheckboxLabel: "我已阅读并接受隐私政策和使用条款", legalContinueBtn: "继续", legalCourtesyNote: "礼节性翻译——以意大利文版本为准。",
@@ -1628,6 +1634,8 @@ export default function Finbar() {
   const [catSaveError, setCatSaveError] = useState(null);
   const [modelDlg, setModelDlg] = useState(null); // dialogo copia/condividi/importa modello di categorie
   const [pendingModelCode, setPendingModelCode] = useState(null); // codice arrivato da un link ?modello=…
+  const [unlockedId, setUnlockedId] = useState(null); // conto con password attualmente sbloccato (solo in memoria: a ogni apertura si richiede di nuovo)
+  const hiddenAtRef = useRef(null);
   const [budgetAlerts, setBudgetAlerts] = useState([]); // avvisi di budget da mostrare nell'app
   const [budgetDraft, setBudgetDraft] = useState(null); // bozza della schermata Budget
   const [budgetErr, setBudgetErr] = useState(false);
@@ -1904,6 +1912,17 @@ export default function Finbar() {
       setPendingModelCode(null);
     }
   }, [pendingModelCode, loading, account, showLanguagePicker, showLegalGate, tourStep, showNewAccount, modelDlg]);
+  // Password del conto: si richiude dopo 5 minuti con l'app in background, e quando si passa a un altro conto
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === "hidden") { hiddenAtRef.current = Date.now(); return; }
+      if (hiddenAtRef.current && Date.now() - hiddenAtRef.current > 5 * 60 * 1000) setUnlockedId(null);
+      hiddenAtRef.current = null;
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+  useEffect(() => { setUnlockedId((u) => (u && u !== activeId ? null : u)); }, [activeId]);
   // giorno cambiato (app lasciata aperta o ripresa): serve per il passaggio al nuovo periodo del budget
   useEffect(() => {
     const check = () => setDayKey((k) => { const n = localToday(); return n === k ? k : n; });
@@ -2330,6 +2349,18 @@ export default function Finbar() {
       setCatSaveError(null);
     }
   };
+  // ---- password del conto ----
+  const isLockedAcc = (a) => !!(a && a.lock && unlockedId !== a.id);
+  const setAccountLock = (lock) => {
+    persistAccounts({ ...accounts, [account.id]: { ...account, lock } }, activeId);
+    setUnlockedId(account.id);
+  };
+  const removeAccountLock = (id) => {
+    const a = { ...accounts[id] };
+    delete a.lock;
+    persistAccounts({ ...accounts, [id]: a }, activeId);
+    setUnlockedId(id);
+  };
   const forgetLearnedTerm = (word) => {
     const next = { ...(account.learnedTerms || {}) };
     delete next[word];
@@ -2353,6 +2384,7 @@ export default function Finbar() {
   };
   const transferBetween = (fromId, toId, amount) => {
     if (!fromId || !toId || fromId === toId || !amount || amount <= 0) return;
+    if (isLockedAcc(accounts[fromId])) return; // da un conto con password bloccato non si preleva
     const transferId = uid(); // collega le due transazioni: servono per annullarle insieme
     // Passa dalla stessa logica delle altre operazioni (breakdown + categorie), così saldo totale
     // e categorie restano allineati; se il conto non ha categorie, ripiega sul solo saldo totale.
@@ -3020,6 +3052,15 @@ export default function Finbar() {
     return <circle key={`dot-${payload.month}`} cx={cx} cy={cy} r={4.5} fill={grew ? "#2ECC71" : t.accent} stroke={t.surfaceRow} strokeWidth={1.5} />;
   };
 
+  if (!loading && account && account.lock && unlockedId !== account.id && !showLanguagePicker && !showLegalGate) {
+    return (
+      <LockScreen account={account} accounts={accounts} unlockedId={unlockedId} t={t} fs={fs} ui={ui}
+        onUnlock={() => setUnlockedId(account.id)}
+        onRecovered={() => removeAccountLock(account.id)}
+        onSwitch={(id) => persistAccounts(accounts, id)} />
+    );
+  }
+
   if (loading) {
     return <div style={{ minHeight: "100vh", background: "#10142A", display: "flex", alignItems: "center", justifyContent: "center", color: t.textMuted, fontFamily: "Inter, sans-serif" }}>caricamento di Finbar…</div>;
   }
@@ -3472,7 +3513,9 @@ export default function Finbar() {
             <button key={a.id} onClick={() => { persistAccounts(accounts, a.id); setShowAccountSwitcher(false); }}
               style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", background: a.id === activeId ? `${t.accent}18` : t.surface, border: `1px solid ${a.id === activeId ? t.accent : t.surfaceBorder}`, borderRadius: 10, padding: "12px 14px", marginBottom: 8, cursor: "pointer", color: t.textStrong }}>
               <span style={{ fontSize: fs(14), fontWeight: 600 }}>{a.name}</span>
-              <span className="num" style={{ fontSize: fs(13), color: t.textMuted }}>{currency(a.totalBalance, a.currency)}</span>
+              {isLockedAcc(a)
+                ? <Lock size={15} color={t.textMuted} />
+                : <span className="num" style={{ fontSize: fs(13), color: t.textMuted }}>{currency(a.totalBalance, a.currency)}</span>}
             </button>
           ))}
           <button onClick={() => { setShowAccountSwitcher(false); setShowNewAccount(true); }} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, background: "none", border: `1.5px dashed ${t.surfaceAltBorder}`, borderRadius: 10, padding: "12px 0", color: t.textMuted, fontSize: fs(13.5), fontWeight: 600, cursor: "pointer", marginTop: 4 }}>
@@ -3534,7 +3577,7 @@ export default function Finbar() {
       {/* ===== Transfer modal ===== */}
       {showTransfer && account && (
         <Modal onClose={() => setShowTransfer(false)} title={ui.transferTitle} t={t} fs={fs}>
-          <TransferForm accounts={accounts} fromDefault={activeId} accent={t.accent} t={t} onSubmit={transferBetween} ui={ui} fs={fs} />
+          <TransferForm accounts={accounts} lockedIds={Object.values(accounts).filter(isLockedAcc).map((a) => a.id)} fromDefault={activeId} accent={t.accent} t={t} onSubmit={transferBetween} ui={ui} fs={fs} />
         </Modal>
       )}
 
@@ -3702,6 +3745,7 @@ export default function Finbar() {
             settingsSection === "recurring" ? ui.recurringMenuShort :
             settingsSection === "budget" ? ui.bdMenu :
           settingsSection === "tutorial" ? ui.tutMenu :
+          settingsSection === "lock" ? ui.lkMenu :
           settingsSection === "dues" ? trUI.duesMenu :
             settingsSection === "legal" ? ui.legalMenuLabel :
             ui.settingsTitle
@@ -3722,6 +3766,7 @@ export default function Finbar() {
                 ...(account && monthlyData.length > 0 ? [{ key: "trend", label: ui.monthlyTrend, icon: TrendingUp }] : []),
                 ...(account ? [{ key: "categories", label: ui.categoriesTitle, icon: Tag }] : []),
                 ...(account ? [{ key: "budget", label: ui.bdMenu, icon: Target }] : []),
+                ...(account ? [{ key: "lock", label: ui.lkMenu, icon: Lock }] : []),
                 ...(account ? [{ key: "recurring", label: ui.recurringMenuShort, icon: Repeat }] : []),
                 ...(account ? [{ key: "dues", label: trUI.duesMenu, icon: Calendar }] : []),
                 ...(account ? [{ key: "tutorial", label: ui.tutMenu, icon: PlayCircle }] : []),
@@ -4119,6 +4164,13 @@ export default function Finbar() {
             </>
           )}
 
+          {settingsSection === "lock" && account && (
+            <LockSettings account={account} t={t} fs={fs} ui={ui}
+              onSetLock={setAccountLock}
+              onRemoveLock={() => removeAccountLock(account.id)}
+              onLockNow={() => { setUnlockedId(null); setShowSettings(false); }} />
+          )}
+
           {settingsSection === "tutorial" && account && (
             <>
               <div style={{ fontSize: fs(12.5), color: t.textMuted, lineHeight: 1.6, marginBottom: 16 }}>{ui.tutDesc}</div>
@@ -4497,7 +4549,7 @@ function NewAccountForm({ accent, t, onCreate, ui, fs = (px) => px }) {
   );
 }
 
-function TransferForm({ accounts, fromDefault, accent, t, onSubmit, ui, fs = (px) => px }) {
+function TransferForm({ accounts, lockedIds = [], fromDefault, accent, t, onSubmit, ui, fs = (px) => px }) {
   const ids = Object.keys(accounts);
   const [from, setFrom] = useState(fromDefault);
   const [to, setTo] = useState(ids.find((i) => i !== fromDefault) || "");
@@ -4507,11 +4559,11 @@ function TransferForm({ accounts, fromDefault, accent, t, onSubmit, ui, fs = (px
     <div>
       <label style={{ display: "block", fontSize: fs(12), color: t.textMuted, marginBottom: 5 }}>{ui.from}</label>
       <select value={from} onChange={(e) => setFrom(e.target.value)} style={selectStyle(t, fs)}>
-        {ids.map((id) => <option key={id} value={id}>{accounts[id].name}</option>)}
+        {ids.filter((id) => !lockedIds.includes(id)).map((id) => <option key={id} value={id}>{accounts[id].name}</option>)}
       </select>
       <label style={{ display: "block", fontSize: fs(12), color: t.textMuted, marginBottom: 5 }}>{ui.to}</label>
       <select value={to} onChange={(e) => setTo(e.target.value)} style={selectStyle(t, fs)}>
-        {ids.map((id) => <option key={id} value={id}>{accounts[id].name}</option>)}
+        {ids.map((id) => <option key={id} value={id}>{lockedIds.includes(id) ? "🔒 " : ""}{accounts[id].name}</option>)}
       </select>
       <label style={{ display: "block", fontSize: fs(12), color: t.textMuted, marginBottom: 5 }}>{ui.amount} ({fromCur})</label>
       <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" style={{ ...inputStyle(t, fs), fontFamily: "'JetBrains Mono', monospace" }} />
