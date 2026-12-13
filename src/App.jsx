@@ -41,7 +41,7 @@ const PUSH_DUES_KEY = "finex:push-dues";
 const PUSH_BUDGET_KEY = "finex:push-budget";
 // Versione dell'app, mostrata in fondo al menu delle Impostazioni: serve a capire quale build gira sul telefono
 // (l'app installata può tenere in cache una versione vecchia). Da aggiornare a ogni rilascio.
-const APP_VERSION = "2026.12.07-a";
+const APP_VERSION = "2026.12.13-a";
 const fillTpl = (str, vars) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(v), str);
 // Chiave pubblica VAPID per le notifiche push (non è segreta; la privata sta solo nei segreti di Supabase).
 const VAPID_PUBLIC_KEY = "BKHQiTELxMKhcohPqrGfjcEOPtsbPu1Dp9-bkzEkNdJtoDl2MYebXYQZ9MEHvLK456oprllimPVV9jWIi5YMbCc";
@@ -168,7 +168,101 @@ const CURRENCIES = {
   CNY: { symbol: "¥", locale: "zh-CN", label: "人民币 · Yuan (¥)" },
   RUB: { symbol: "₽", locale: "ru-RU", label: "Российский рубль (₽)" },
   MDL: { symbol: "lei", locale: "ro-MD", label: "Leu moldovenesc (lei)" },
+  // Valute aggiunte: il nome (con il Paese, es. "peso messicano", "rupia indiana") viene dalla lingua dell'app
+  JPY: { symbol: "¥", locale: "ja-JP-u-nu-latn" },
+  CHF: { symbol: "CHF", locale: "de-CH-u-nu-latn" },
+  CAD: { symbol: "C$", locale: "en-CA-u-nu-latn" },
+  AUD: { symbol: "A$", locale: "en-AU-u-nu-latn" },
+  INR: { symbol: "₹", locale: "en-IN-u-nu-latn" },
+  RON: { symbol: "lei", locale: "ro-RO-u-nu-latn" },
+  UAH: { symbol: "₴", locale: "uk-UA-u-nu-latn" },
+  PLN: { symbol: "zł", locale: "pl-PL-u-nu-latn" },
+  TRY: { symbol: "₺", locale: "tr-TR-u-nu-latn" },
+  BRL: { symbol: "R$", locale: "pt-BR-u-nu-latn" },
+  MXN: { symbol: "MX$", locale: "es-MX-u-nu-latn" },
+  ALL: { symbol: "L", locale: "sq-AL-u-nu-latn" },
+  AMD: { symbol: "֏", locale: "hy-AM-u-nu-latn" },
+  ARS: { symbol: "AR$", locale: "es-AR-u-nu-latn" },
+  AZN: { symbol: "₼", locale: "az-AZ-u-nu-latn" },
+  BAM: { symbol: "KM", locale: "bs-BA-u-nu-latn" },
+  BDT: { symbol: "৳", locale: "bn-BD-u-nu-latn" },
+  BGN: { symbol: "лв", locale: "bg-BG-u-nu-latn" },
+  BOB: { symbol: "Bs", locale: "es-BO-u-nu-latn" },
+  BYN: { symbol: "Br", locale: "be-BY-u-nu-latn" },
+  CLP: { symbol: "CLP$", locale: "es-CL-u-nu-latn" },
+  COP: { symbol: "COL$", locale: "es-CO-u-nu-latn" },
+  CRC: { symbol: "₡", locale: "es-CR-u-nu-latn" },
+  CUP: { symbol: "CUP", locale: "es-CU-u-nu-latn" },
+  CZK: { symbol: "Kč", locale: "cs-CZ-u-nu-latn" },
+  DKK: { symbol: "kr", locale: "da-DK-u-nu-latn" },
+  DOP: { symbol: "RD$", locale: "es-DO-u-nu-latn" },
+  DZD: { symbol: "DA", locale: "en-GB-u-nu-latn" },
+  EGP: { symbol: "E£", locale: "en-GB-u-nu-latn" },
+  ETB: { symbol: "Br", locale: "en-GB-u-nu-latn" },
+  GEL: { symbol: "₾", locale: "ka-GE-u-nu-latn" },
+  GHS: { symbol: "GH₵", locale: "en-GH-u-nu-latn" },
+  GTQ: { symbol: "Q", locale: "es-GT-u-nu-latn" },
+  HKD: { symbol: "HK$", locale: "zh-HK-u-nu-latn" },
+  HUF: { symbol: "Ft", locale: "hu-HU-u-nu-latn" },
+  IDR: { symbol: "Rp", locale: "id-ID-u-nu-latn" },
+  ILS: { symbol: "₪", locale: "en-GB-u-nu-latn" },
+  ISK: { symbol: "kr", locale: "is-IS-u-nu-latn" },
+  JOD: { symbol: "JD", locale: "en-GB-u-nu-latn" },
+  KES: { symbol: "KSh", locale: "en-KE-u-nu-latn" },
+  KGS: { symbol: "сом", locale: "ky-KG-u-nu-latn" },
+  KRW: { symbol: "₩", locale: "ko-KR-u-nu-latn" },
+  KWD: { symbol: "KD", locale: "en-GB-u-nu-latn" },
+  KZT: { symbol: "₸", locale: "kk-KZ-u-nu-latn" },
+  LKR: { symbol: "Rs", locale: "en-GB-u-nu-latn" },
+  MAD: { symbol: "MAD", locale: "en-GB-u-nu-latn" },
+  MKD: { symbol: "ден", locale: "mk-MK-u-nu-latn" },
+  MUR: { symbol: "Rs", locale: "en-MU-u-nu-latn" },
+  MYR: { symbol: "RM", locale: "ms-MY-u-nu-latn" },
+  NGN: { symbol: "₦", locale: "en-NG-u-nu-latn" },
+  NOK: { symbol: "kr", locale: "nb-NO-u-nu-latn" },
+  NPR: { symbol: "Rs", locale: "en-GB-u-nu-latn" },
+  NZD: { symbol: "NZ$", locale: "en-NZ-u-nu-latn" },
+  PEN: { symbol: "S/", locale: "es-PE-u-nu-latn" },
+  PHP: { symbol: "₱", locale: "fil-PH-u-nu-latn" },
+  PKR: { symbol: "Rs", locale: "en-PK-u-nu-latn" },
+  PYG: { symbol: "₲", locale: "es-PY-u-nu-latn" },
+  QAR: { symbol: "QR", locale: "en-GB-u-nu-latn" },
+  RSD: { symbol: "дин", locale: "sr-RS-u-nu-latn" },
+  SAR: { symbol: "SR", locale: "en-GB-u-nu-latn" },
+  SCR: { symbol: "Rs", locale: "en-SC-u-nu-latn" },
+  SEK: { symbol: "kr", locale: "sv-SE-u-nu-latn" },
+  SGD: { symbol: "S$", locale: "en-SG-u-nu-latn" },
+  THB: { symbol: "฿", locale: "th-TH-u-nu-latn" },
+  TND: { symbol: "DT", locale: "en-GB-u-nu-latn" },
+  TWD: { symbol: "NT$", locale: "zh-TW-u-nu-latn" },
+  TZS: { symbol: "TSh", locale: "sw-TZ-u-nu-latn" },
+  UGX: { symbol: "USh", locale: "en-UG-u-nu-latn" },
+  UYU: { symbol: "$U", locale: "es-UY-u-nu-latn" },
+  UZS: { symbol: "soʻm", locale: "uz-UZ-u-nu-latn" },
+  VND: { symbol: "₫", locale: "vi-VN-u-nu-latn" },
+  XAF: { symbol: "FCFA", locale: "fr-CM-u-nu-latn" },
+  XOF: { symbol: "CFA", locale: "fr-SN-u-nu-latn" },
+  ZAR: { symbol: "R", locale: "en-ZA-u-nu-latn" },
+  AED: { symbol: "AED", locale: "en-GB-u-nu-latn" },
 };
+// Ordine nelle liste: prima le sei valute di sempre (nell'ordine di sempre), poi tutte le altre in ordine alfabetico nella lingua dell'app.
+const CURRENCY_MAIN = ["EUR", "USD", "GBP", "CNY", "RUB", "MDL"];
+function currencyDisplayName(code, lang) {
+  const c = CURRENCIES[code];
+  if (c && c.label) return c.label;
+  try {
+    const name = new Intl.DisplayNames([lang || "en"], { type: "currency" }).of(code);
+    return name ? `${name} (${code})` : code;
+  } catch { return code; }
+}
+function currencyGroups(lang) {
+  const main = CURRENCY_MAIN.filter((k) => CURRENCIES[k]);
+  const rest = Object.keys(CURRENCIES).filter((k) => !main.includes(k));
+  let coll;
+  try { coll = new Intl.Collator(lang || "en"); } catch { coll = new Intl.Collator("en"); }
+  rest.sort((a, b) => coll.compare(currencyDisplayName(a, lang), currencyDisplayName(b, lang)));
+  return { main, rest };
+}
 const currency = (n, code = "EUR") => {
   const c = CURRENCIES[code] || CURRENCIES.EUR;
   try {
@@ -1023,6 +1117,7 @@ const UI = {
     tutMenu: "Tutorial", tutDesc: "Rivedi la visita guidata di Finbar: ti mostra saldo, categorie, codice di sincronizzazione, chat e storico. Puoi tornare indietro con la freccetta o saltarla in qualsiasi momento.", tutReplay: "Rivedi il tutorial", obBack: "Indietro",
     lkMenu: "Password del conto", lkIntro: "Proteggi questo conto con una password: finché non la scrivi, nessun dato del conto è visibile. Vale solo per questo conto.", lkNote: "È un blocco nell'app: protegge da chi usa il tuo telefono, non è una cifratura. Le notifiche sul telefono mostrano i dati del conto anche se è bloccato: se non vuoi, attiva «Nascondi gli importi» nelle Notifiche.", lkRules: "Da 4 a 6 caratteri, solo lettere e numeri (maiuscole e minuscole contano).", lkNew: "Nuova password", lkRepeat: "Ripeti la password", lkCurrent: "Password attuale", lkSet: "Imposta password", lkChange: "Cambia password", lkRemove: "Rimuovi password", lkLockNow: "Blocca ora", lkCancel: "Annulla", lkOn: "Questo conto è protetto da password.", lkErrFormat: "La password deve avere da 4 a 6 caratteri: solo lettere e numeri.", lkErrMismatch: "Le due password non coincidono.", lkErrWrong: "Password errata.", lkErrWait: "Troppi tentativi. Riprova tra {n} secondi.", lkRecTitle: "Codice di recupero", lkRecDesc: "Scrivilo e conservalo in un posto sicuro: se dimentichi la password è l'unico modo per togliere il blocco. Non verrà mostrato di nuovo. La password si attiva solo dopo che confermi di averlo salvato.", lkRecCopy: "Copia il codice", lkRecCopied: "Copiato ✓", lkRecSaved: "Ho salvato il codice di recupero in un posto sicuro", lkRecDone: "Attiva la password", lkUnlock: "Sblocca", lkLockedDesc: "Scrivi la password per vedere i dati di questo conto.", lkForgot: "Password dimenticata?", lkRecDescInput: "Scrivi il codice di recupero che avevi salvato: toglierà il blocco da questo conto.", lkRecUse: "Rimuovi il blocco", lkRecWrong: "Codice di recupero errato.", lkBackToPwd: "Torna alla password", lkOtherAcc: "Usa un altro conto", lkShow: "Mostra", lkHide: "Nascondi", lkRemoved: "Password rimossa.", lkSavedMsg: "Password impostata ✓", lkChanged: "Password cambiata ✓", lkPassword: "Password",
     legalUpdatedNote: "Abbiamo aggiornato la Privacy Policy e i Termini di Servizio. Leggili e accetta per continuare a usare Finbar.",
+    curGroupMain: "Valute principali", curGroupAll: "Altre valute (A–Z)", curSearch: "Cerca una valuta (nome, paese o codice)…", curNone: "Nessuna valuta trovata.",
     recurringMenuShort: "Entrate/uscite automatiche", settingsMenuHint: "Tocca una sezione per aprirla",
     currencyConverting: "Conversione in corso, un attimo…", currencyConvertError: "Impossibile convertire: serve una connessione internet, oppure il cambio per questa valuta non è al momento disponibile.",
     legalMenuLabel: "Privacy e Termini", legalTabPrivacy: "Privacy", legalTabTerms: "Termini", legalCheckboxLabel: "Ho letto e accetto la Privacy Policy e i Termini di Utilizzo", legalContinueBtn: "Continua", legalCourtesyNote: "Traduzione di cortesia — fa fede la versione in italiano.",
@@ -1074,6 +1169,7 @@ const UI = {
     tutMenu: "Tutorial", tutDesc: "Take the guided tour of Finbar again: it shows your balance, categories, sync code, chat and history. You can go back with the little arrow or skip it at any time.", tutReplay: "Replay the tutorial", obBack: "Back",
     lkMenu: "Account password", lkIntro: "Protect this account with a password: until you enter it, none of the account's data is visible. It applies to this account only.", lkNote: "This is a lock inside the app: it protects against anyone using your phone, it is not encryption. Phone notifications show the account's data even when it is locked: if you don't want that, turn on “Hide amounts” in Notifications.", lkRules: "4 to 6 characters, letters and numbers only (upper and lower case count).", lkNew: "New password", lkRepeat: "Repeat the password", lkCurrent: "Current password", lkSet: "Set password", lkChange: "Change password", lkRemove: "Remove password", lkLockNow: "Lock now", lkCancel: "Cancel", lkOn: "This account is protected by a password.", lkErrFormat: "The password must be 4 to 6 characters: letters and numbers only.", lkErrMismatch: "The two passwords don't match.", lkErrWrong: "Wrong password.", lkErrWait: "Too many attempts. Try again in {n} seconds.", lkRecTitle: "Recovery code", lkRecDesc: "Write it down and keep it somewhere safe: if you forget the password it's the only way to remove the lock. It won't be shown again. The password only turns on after you confirm you've saved it.", lkRecCopy: "Copy the code", lkRecCopied: "Copied ✓", lkRecSaved: "I've saved the recovery code somewhere safe", lkRecDone: "Turn on the password", lkUnlock: "Unlock", lkLockedDesc: "Enter the password to see this account's data.", lkForgot: "Forgot the password?", lkRecDescInput: "Enter the recovery code you saved: it will remove the lock from this account.", lkRecUse: "Remove the lock", lkRecWrong: "Wrong recovery code.", lkBackToPwd: "Back to the password", lkOtherAcc: "Use another account", lkShow: "Show", lkHide: "Hide", lkRemoved: "Password removed.", lkSavedMsg: "Password set ✓", lkChanged: "Password changed ✓", lkPassword: "Password",
     legalUpdatedNote: "We've updated the Privacy Policy and the Terms of Service. Please read them and accept to keep using Finbar.",
+    curGroupMain: "Main currencies", curGroupAll: "Other currencies (A–Z)", curSearch: "Search a currency (name, country or code)…", curNone: "No currency found.",
     recurringMenuShort: "Automatic income & expenses", settingsMenuHint: "Tap a section to open it",
     currencyConverting: "Converting, one moment…", currencyConvertError: "Couldn't convert: you need an internet connection, or the rate for this currency isn't available right now.",
     legalMenuLabel: "Privacy & Terms", legalTabPrivacy: "Privacy", legalTabTerms: "Terms", legalCheckboxLabel: "I have read and accept the Privacy Policy and Terms of Use", legalContinueBtn: "Continue", legalCourtesyNote: "Courtesy translation — the Italian version is authoritative.",
@@ -1125,6 +1221,7 @@ const UI = {
     tutMenu: "Tutorial", tutDesc: "Reia turul ghidat al aplicației Finbar: îți arată soldul, categoriile, codul de sincronizare, chatul și istoricul. Poți merge înapoi cu săgeata sau îl poți sări oricând.", tutReplay: "Revezi tutorialul", obBack: "Înapoi",
     lkMenu: "Parola contului", lkIntro: "Protejează acest cont cu o parolă: până nu o scrii, nicio dată a contului nu este vizibilă. Se aplică doar acestui cont.", lkNote: "Este un blocaj în aplicație: te protejează de cei care folosesc telefonul tău, nu este criptare. Notificările de pe telefon arată datele contului chiar dacă este blocat: dacă nu vrei, activează „Ascunde sumele” în Notificări.", lkRules: "De la 4 la 6 caractere, doar litere și cifre (contează majusculele și minusculele).", lkNew: "Parolă nouă", lkRepeat: "Repetă parola", lkCurrent: "Parola actuală", lkSet: "Setează parola", lkChange: "Schimbă parola", lkRemove: "Elimină parola", lkLockNow: "Blochează acum", lkCancel: "Anulează", lkOn: "Acest cont este protejat cu parolă.", lkErrFormat: "Parola trebuie să aibă 4–6 caractere: doar litere și cifre.", lkErrMismatch: "Cele două parole nu coincid.", lkErrWrong: "Parolă greșită.", lkErrWait: "Prea multe încercări. Încearcă din nou peste {n} secunde.", lkRecTitle: "Cod de recuperare", lkRecDesc: "Notează-l și păstrează-l într-un loc sigur: dacă uiți parola, este singura cale de a elimina blocajul. Nu va mai fi afișat. Parola se activează doar după ce confirmi că l-ai salvat.", lkRecCopy: "Copiază codul", lkRecCopied: "Copiat ✓", lkRecSaved: "Am salvat codul de recuperare într-un loc sigur", lkRecDone: "Activează parola", lkUnlock: "Deblochează", lkLockedDesc: "Scrie parola ca să vezi datele acestui cont.", lkForgot: "Ai uitat parola?", lkRecDescInput: "Scrie codul de recuperare pe care l-ai salvat: va elimina blocajul acestui cont.", lkRecUse: "Elimină blocajul", lkRecWrong: "Cod de recuperare greșit.", lkBackToPwd: "Înapoi la parolă", lkOtherAcc: "Folosește alt cont", lkShow: "Arată", lkHide: "Ascunde", lkRemoved: "Parolă eliminată.", lkSavedMsg: "Parolă setată ✓", lkChanged: "Parolă schimbată ✓", lkPassword: "Parolă",
     legalUpdatedNote: "Am actualizat Politica de confidențialitate și Termenii și condițiile. Citește-le și acceptă pentru a continua să folosești Finbar.",
+    curGroupMain: "Monede principale", curGroupAll: "Alte monede (A–Z)", curSearch: "Caută o monedă (nume, țară sau cod)…", curNone: "Nicio monedă găsită.",
     recurringMenuShort: "Venituri/cheltuieli automate", settingsMenuHint: "Atinge o secțiune pentru a o deschide",
     currencyConverting: "Conversie în curs, un moment…", currencyConvertError: "Conversie eșuată: ai nevoie de o conexiune la internet, sau cursul pentru această monedă nu este disponibil momentan.",
     legalMenuLabel: "Confidențialitate și Termeni", legalTabPrivacy: "Confidențialitate", legalTabTerms: "Termeni", legalCheckboxLabel: "Am citit și accept Politica de Confidențialitate și Termenii de Utilizare", legalContinueBtn: "Continuă", legalCourtesyNote: "Traducere de curtoazie — versiunea în italiană este de referință.",
@@ -1176,6 +1273,7 @@ const UI = {
     tutMenu: "Обучение", tutDesc: "Пройдите обзор Finbar ещё раз: он показывает баланс, категории, код синхронизации, чат и историю. Вернуться назад можно стрелкой, а пропустить — в любой момент.", tutReplay: "Пройти обучение заново", obBack: "Назад",
     lkMenu: "Пароль счёта", lkIntro: "Защитите этот счёт паролем: пока вы его не введёте, данные счёта не видны. Действует только для этого счёта.", lkNote: "Это блокировка внутри приложения: она защищает от тех, кто пользуется вашим телефоном, но это не шифрование. Уведомления на телефоне показывают данные счёта, даже если он заблокирован: если не хотите, включите «Скрывать суммы» в разделе «Уведомления».", lkRules: "От 4 до 6 символов, только буквы и цифры (регистр важен).", lkNew: "Новый пароль", lkRepeat: "Повторите пароль", lkCurrent: "Текущий пароль", lkSet: "Задать пароль", lkChange: "Сменить пароль", lkRemove: "Удалить пароль", lkLockNow: "Заблокировать сейчас", lkCancel: "Отмена", lkOn: "Этот счёт защищён паролем.", lkErrFormat: "Пароль должен содержать от 4 до 6 символов: только буквы и цифры.", lkErrMismatch: "Пароли не совпадают.", lkErrWrong: "Неверный пароль.", lkErrWait: "Слишком много попыток. Повторите через {n} сек.", lkRecTitle: "Код восстановления", lkRecDesc: "Запишите его и храните в надёжном месте: если вы забудете пароль, это единственный способ снять блокировку. Больше он показан не будет. Пароль включится только после того, как вы подтвердите, что сохранили код.", lkRecCopy: "Скопировать код", lkRecCopied: "Скопировано ✓", lkRecSaved: "Я сохранил(а) код восстановления в надёжном месте", lkRecDone: "Включить пароль", lkUnlock: "Разблокировать", lkLockedDesc: "Введите пароль, чтобы увидеть данные этого счёта.", lkForgot: "Забыли пароль?", lkRecDescInput: "Введите сохранённый код восстановления: он снимет блокировку с этого счёта.", lkRecUse: "Снять блокировку", lkRecWrong: "Неверный код восстановления.", lkBackToPwd: "Назад к паролю", lkOtherAcc: "Использовать другой счёт", lkShow: "Показать", lkHide: "Скрыть", lkRemoved: "Пароль удалён.", lkSavedMsg: "Пароль задан ✓", lkChanged: "Пароль изменён ✓", lkPassword: "Пароль",
     legalUpdatedNote: "Мы обновили Политику конфиденциальности и Условия использования. Прочитайте их и примите, чтобы продолжить пользоваться Finbar.",
+    curGroupMain: "Основные валюты", curGroupAll: "Другие валюты (А–Я)", curSearch: "Найти валюту (название, страна или код)…", curNone: "Валюта не найдена.",
     recurringMenuShort: "Автоматические доходы и расходы", settingsMenuHint: "Нажмите на раздел, чтобы открыть его",
     currencyConverting: "Конвертация, один момент…", currencyConvertError: "Не удалось выполнить конвертацию: нужно подключение к интернету, либо курс для этой валюты сейчас недоступен.",
     legalMenuLabel: "Конфиденциальность и Условия", legalTabPrivacy: "Конфиденциальность", legalTabTerms: "Условия", legalCheckboxLabel: "Я прочитал(а) и принимаю Политику конфиденциальности и Условия использования", legalContinueBtn: "Продолжить", legalCourtesyNote: "Перевод для удобства — официальной является итальянская версия.",
@@ -1227,6 +1325,7 @@ const UI = {
     tutMenu: "教程", tutDesc: "重新观看 Finbar 的引导教程：它会介绍余额、分类、同步码、聊天和历史记录。可以用小箭头返回上一步，也可以随时跳过。", tutReplay: "重新观看教程", obBack: "返回",
     lkMenu: "账户密码", lkIntro: "用密码保护此账户：在输入密码之前，账户的任何数据都不可见。仅对此账户有效。", lkNote: "这是应用内的锁定：能防止他人使用你的手机查看，但不是加密。即使账户已锁定，手机通知仍会显示该账户的数据：如果不想这样，请在“通知”中开启“隐藏金额”。", lkRules: "4 到 6 个字符，仅限字母和数字（区分大小写）。", lkNew: "新密码", lkRepeat: "再次输入密码", lkCurrent: "当前密码", lkSet: "设置密码", lkChange: "修改密码", lkRemove: "移除密码", lkLockNow: "立即锁定", lkCancel: "取消", lkOn: "此账户已受密码保护。", lkErrFormat: "密码须为 4 到 6 个字符：仅限字母和数字。", lkErrMismatch: "两次输入的密码不一致。", lkErrWrong: "密码错误。", lkErrWait: "尝试次数过多，请 {n} 秒后再试。", lkRecTitle: "恢复码", lkRecDesc: "请抄写并保存在安全的地方：如果忘记密码，这是解除锁定的唯一方法。它不会再次显示。只有在你确认已保存后，密码才会启用。", lkRecCopy: "复制恢复码", lkRecCopied: "已复制 ✓", lkRecSaved: "我已把恢复码保存在安全的地方", lkRecDone: "启用密码", lkUnlock: "解锁", lkLockedDesc: "输入密码以查看此账户的数据。", lkForgot: "忘记密码？", lkRecDescInput: "输入你保存的恢复码：它将解除此账户的锁定。", lkRecUse: "解除锁定", lkRecWrong: "恢复码错误。", lkBackToPwd: "返回密码", lkOtherAcc: "使用其他账户", lkShow: "显示", lkHide: "隐藏", lkRemoved: "密码已移除。", lkSavedMsg: "密码已设置 ✓", lkChanged: "密码已修改 ✓", lkPassword: "密码",
     legalUpdatedNote: "我们更新了隐私政策和服务条款。请阅读并接受后继续使用 Finbar。",
+    curGroupMain: "主要货币", curGroupAll: "其他货币（按字母排序）", curSearch: "搜索货币（名称、国家或代码）…", curNone: "未找到货币。",
     recurringMenuShort: "自动收支", settingsMenuHint: "点击某个部分即可打开",
     currencyConverting: "正在转换，请稍候…", currencyConvertError: "无法转换：需要网络连接，或该货币当前没有可用汇率。",
     legalMenuLabel: "隐私与条款", legalTabPrivacy: "隐私政策", legalTabTerms: "使用条款", legalCheckboxLabel: "我已阅读并接受隐私政策和使用条款", legalContinueBtn: "继续", legalCourtesyNote: "礼节性翻译——以意大利文版本为准。",
@@ -1316,6 +1415,31 @@ const TOUR_STEPS = {
 // SENZA chiamare l'AI: gratuito, istantaneo, funziona offline.
 // L'AI resta solo come fallback per le frasi che questo non capisce.
 // ============================================================
+// ---- Sottounità delle valute (centesimi, bani, copechi, pence, 角/分…) ----
+// Trasforma le frasi con la sottounità in un numero decimale, PRIMA di ogni altro riconoscimento:
+//   "5 euro e 50 centesimi" → "5.50"   "50 centesimi" → "0.50"   "5 lei și 50 de bani" → "5.50"
+//   "5 рублей 50 копеек" → "5.50"   "5元5角" → "5.50"   "2 pounds 50 pence" → "2.50"   "50p" → "0.50" (solo conti in sterline)
+// Così funzionano allo stesso modo spese, entrate, scadenze e correzioni. Il testo mostrato in chat resta quello scritto dall'utente.
+const SUB_MAJOR = "euros?|eur|€|dollar[oi]?|dollars?|usd|\\$|sterlin[ae]|pounds?|gbp|£|lei|leu|ron|mdl|рубл(?:ь|я|ей)|руб\\.?|rub|₽|yuan|rmb|cny|¥|pesos?|rupe[ei]s?|rupi[ae]|inr|₹|grivn[ae]|hryvnias?|uah|гривн[яіи]|гривень|грн\\.?|zlot[yi]|złot(?:y|ych|e)|pln|franchi|francs?|chf|dirham|mad|lire?|lira|try|yen|jpy|reais|real|brl";
+const SUB_CENT = "centesim[oi]|cents?|centavos?|c[eé]ntimos?|centimes?|bănu[țt]i?|ban(?:i|ul|ului)?|копе[йе]к(?:а|и)?|коп\\.?|pence|pennies|penny|groszy|grosze?|grosz|paise|paisa|kopiy(?:ok|ka|ky)|копій(?:ка|ки|ок)";
+const SUB_LINK = "e|ed|and|și|si|и|,|\\+";
+const fmtSub = (x) => (Math.round(x * 100) / 100).toFixed(2);
+const RE_SUB_A = new RegExp(`(?<![\\d.,])(?:[$€£¥₽]\\s*)?(\\d+)(?![\\d.,])\\s*(?:${SUB_MAJOR})?\\s*(?:${SUB_LINK})?\\s*(\\d{1,2})(?![\\d.,])\\s*(?:de\\s+)?(?:${SUB_CENT})(?![\\p{L}\\p{N}])`, "giu");
+const RE_SUB_C = new RegExp(`(?<![\\d.,])(\\d+(?:[.,]\\d+)?)\\s*(?:de\\s+)?(?:${SUB_CENT})(?![\\p{L}\\p{N}])`, "giu");
+const RE_SUB_PENCE = /(?<![\d.,\p{L}])(\d{1,3})p(?![\p{L}\p{N}])/giu;
+function normalizeSubunits(text, currencyCode) {
+  let t = String(text || "");
+  // cinese: 元/块 + 角/毛 (decimi) + 分 (centesimi)
+  t = t.replace(/(\d+)\s*(?:元|块钱?|圆)\s*(\d)\s*(?:角|毛)(?:\s*(\d)\s*分)?/gu, (_m, a, b, c) => fmtSub(+a + +b / 10 + (c ? +c / 100 : 0)));
+  t = t.replace(/(\d+)\s*(?:元|块钱?|圆)\s*(\d{1,2})\s*分/gu, (_m, a, b) => fmtSub(+a + +b / 100));
+  t = t.replace(/(\d+(?:\.\d+)?)\s*(?:角|毛)(?:\s*(\d)\s*分)?/gu, (_m, a, c) => fmtSub(+a / 10 + (c ? +c / 100 : 0)));
+  t = t.replace(/(\d+(?:\.\d+)?)\s*分/gu, (_m, a) => fmtSub(+a / 100));
+  // altre lingue: "5 euro e 50 centesimi", poi "50 centesimi" da solo
+  t = t.replace(RE_SUB_A, (_m, a, b) => fmtSub(+a + +b / 100));
+  t = t.replace(RE_SUB_C, (_m, a) => fmtSub(parseFloat(a.replace(",", ".")) / 100));
+  if (currencyCode === "GBP") t = t.replace(RE_SUB_PENCE, (_m, a) => fmtSub(+a / 100));
+  return t;
+}
 const NUM_REGEX = /(\d+(?:[.,]\d{1,2})?)/;
 
 const INCOME_WORDS = [
@@ -1640,6 +1764,7 @@ export default function Finbar() {
   const [catSaveError, setCatSaveError] = useState(null);
   const [modelDlg, setModelDlg] = useState(null); // dialogo copia/condividi/importa modello di categorie
   const [pendingModelCode, setPendingModelCode] = useState(null); // codice arrivato da un link ?modello=…
+  const [currencyFilter, setCurrencyFilter] = useState("");
   const [unlockedId, setUnlockedId] = useState(null); // conto con password attualmente sbloccato (solo in memoria: a ogni apertura si richiede di nuovo)
   const hiddenAtRef = useRef(null);
   const [budgetAlerts, setBudgetAlerts] = useState([]); // avvisi di budget da mostrare nell'app
@@ -2636,12 +2761,14 @@ export default function Finbar() {
 
   // ---- chat send ----
   const send = async () => {
-    const text = input.trim();
-    if (!text || sending || !account) return;
+    const rawInput = input.trim();
+    if (!rawInput || sending || !account) return;
+    // il testo da riconoscere ha le sottounità (centesimi, bani…) già trasformate in numero; in chat resta quello scritto
+    const text = normalizeSubunits(rawInput, account.currency);
     setInput("");
     setError(null);
     if (listening) toggleMic();
-    const userMsg = { role: "user", content: text, ts: Date.now(), accountId: activeId };
+    const userMsg = { role: "user", content: rawInput, ts: Date.now(), accountId: activeId };
     const next = [...messages, userMsg];
     await persistChat(next);
     const tr = T[appLanguage] || T.it;
@@ -3544,7 +3671,7 @@ export default function Finbar() {
         <Modal onClose={() => Object.keys(accounts).length > 0 && setShowNewAccount(false)} title={newAccountMode === "create" ? ui.newAccountTitle : ui.restoreTitle} t={t} fs={fs}>
           {newAccountMode === "create" ? (
             <>
-              <NewAccountForm accent={t.accent} t={t} onCreate={createAccount} ui={ui} fs={fs} />
+              <NewAccountForm accent={t.accent} t={t} onCreate={createAccount} ui={ui} lang={appLanguage} fs={fs} />
               <button
                 onClick={() => { setNewAccountMode("restore"); setRestoreError(null); }}
                 style={{ width: "100%", background: "none", border: "none", color: t.textMuted, fontSize: fs(12.5), cursor: "pointer", textAlign: "center", padding: "6px 0" }}
@@ -4031,13 +4158,26 @@ export default function Finbar() {
 
           {settingsSection === "currency" && account && (
             <>
+              <input value={currencyFilter} onChange={(e) => setCurrencyFilter(e.target.value)} placeholder={ui.curSearch} style={{ ...inputStyle(t, fs), marginBottom: 12 }} />
+              {(() => {
+                const g = currencyGroups(appLanguage);
+                const q = normalizeText(currencyFilter);
+                const match = (code) => !q || normalizeText(`${currencyDisplayName(code, appLanguage)} ${code} ${CURRENCIES[code].symbol}`).includes(q);
+                const blocks = [["curGroupMain", g.main], ["curGroupAll", g.rest]].map(([k, list]) => [k, list.filter(match)]).filter(([, list]) => list.length);
+                if (!blocks.length) return <div style={{ fontSize: fs(12.5), color: t.textMuted }}>{ui.curNone}</div>;
+                return blocks.map(([k, list]) => (
+                  <div key={k} style={{ marginBottom: 14 }}>
+                    <div style={{ fontSize: fs(11.5), color: t.textMuted, fontWeight: 600, margin: "0 0 7px" }}>{ui[k]}</div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                {Object.entries(CURRENCIES).map(([code, c]) => (
+                {list.map((code) => { const c = CURRENCIES[code]; return (
                   <button key={code} disabled={currencyConverting} onClick={() => changeCurrency(code)} style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderRadius: 10, border: `1.5px solid ${(account.currency || "EUR") === code ? t.accent : t.surfaceBorder}`, background: t.surfaceRow, cursor: currencyConverting ? "wait" : "pointer", opacity: currencyConverting ? 0.6 : 1 }}>
-                    <span style={{ fontSize: fs(12.5), color: (account.currency || "EUR") === code ? t.accent : t.textStrong }}>{c.label}</span>
+                    <span style={{ fontSize: fs(12.5), color: (account.currency || "EUR") === code ? t.accent : t.textStrong, textAlign: "left" }}>{currencyDisplayName(code, appLanguage)}</span>
                   </button>
-                ))}
+                ); })}
               </div>
+                  </div>
+                ));
+              })()}
               {currencyConverting && (
                 <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: fs(11.5), color: t.textMuted, marginTop: 10 }}>
                   <RefreshCw size={12} /> {ui.currencyConverting}
@@ -4539,7 +4679,7 @@ function Modal({ onClose, onBack, title, children, t, fs = (px) => px }) {
   );
 }
 
-function NewAccountForm({ accent, t, onCreate, ui, fs = (px) => px }) {
+function NewAccountForm({ accent, t, onCreate, ui, lang = "it", fs = (px) => px }) {
   const [name, setName] = useState("");
   const [balance, setBalance] = useState("");
   const [currencyCode, setCurrencyCode] = useState("EUR");
@@ -4549,7 +4689,12 @@ function NewAccountForm({ accent, t, onCreate, ui, fs = (px) => px }) {
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder={ui.accountNamePh} style={inputStyle(t, fs)} />
       <label style={{ display: "block", fontSize: fs(12), color: t.textMuted, marginBottom: 5 }}>{ui.currencyLabel}</label>
       <select value={currencyCode} onChange={(e) => setCurrencyCode(e.target.value)} style={selectStyle(t, fs)}>
-        {Object.entries(CURRENCIES).map(([code, c]) => <option key={code} value={code}>{c.label}</option>)}
+        {(() => {
+          const g = currencyGroups(lang);
+          return [["curGroupMain", g.main], ["curGroupAll", g.rest]].map(([k, list]) => (
+            <optgroup key={k} label={ui[k]}>{list.map((code) => <option key={code} value={code}>{currencyDisplayName(code, lang)}</option>)}</optgroup>
+          ));
+        })()}
       </select>
       <label style={{ display: "block", fontSize: fs(12), color: t.textMuted, marginBottom: 5 }}>{ui.initialBalance} ({CURRENCIES[currencyCode].symbol})</label>
       <input inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="0,00" style={{ ...inputStyle(t, fs), fontFamily: "'JetBrains Mono', monospace" }} />
