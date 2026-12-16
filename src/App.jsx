@@ -6,6 +6,10 @@ import {
 import { PieChart, Pie, Cell, ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, LineChart, Line, ReferenceLine, CartesianGrid } from "recharts";
 import { scanReceiptWithTesseract } from "./receiptOcr";
 import { LEGAL_TEXT, LEGAL_VERSION } from "./legalText.jsx";
+import { CURRENCIES, CURRENCY_MAIN, currencyDisplayName, currencyGroups, currency } from "./currencies.jsx";
+import { todayISO, pad2, localTodayISO, isoParts, partsISO, daysInMonth, isValidYMD, addDaysISO, daysBetweenISO } from "./dateUtils.jsx";
+import { STT_LANG, TTS_LANG, COMMA_DECIMAL_LANGS, TIP_LANGS, PUSH_LANGS, OCR_LANGS, LEGAL_LANGS, pickLang, DEFAULT_CATEGORY_LABELS, INITIAL_BALANCE_LABEL, DUE_LOCALES, LANGUAGES, LANGUAGE_NAMES_FOR_AI, T, UI, TOUR_STEPS } from "./i18n.jsx";
+import { INCOME_HINTS, EXPENSE_HINTS, extractLearnableWords, normalizeSubunits, parseTeachCommand, matchAny, INCOME_WORDS, normalizeText, EXPENSE_WORDS, matchSetBalanceCommand, matchCorrectLastCommand, matchUndoLastCommand, matchDueListCommand, parseDueCommand, splitCompoundSegments, parseTransactionOnly, localParseMessage } from "./chatParser.jsx";
 import { getDailyTip } from "./dailyTips";
 import { BUDGET_MAX_SHARE, localToday, periodFor, normalizePeriod, spentByCategory, capFor, hasBudget, budgetRows, validateItems, buildBudget, evaluateBudget } from "./budgetLogic";
 import { LockScreen, LockSettings } from "./accountLock.jsx";
@@ -41,7 +45,7 @@ const PUSH_DUES_KEY = "finex:push-dues";
 const PUSH_BUDGET_KEY = "finex:push-budget";
 // Versione dell'app, mostrata in fondo al menu delle Impostazioni: serve a capire quale build gira sul telefono
 // (l'app installata può tenere in cache una versione vecchia). Da aggiornare a ogni rilascio.
-const APP_VERSION = "2026.12.13-a";
+const APP_VERSION = "2026.12.14-a";
 const fillTpl = (str, vars) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(v), str);
 // Chiave pubblica VAPID per le notifiche push (non è segreta; la privata sta solo nei segreti di Supabase).
 const VAPID_PUBLIC_KEY = "BKHQiTELxMKhcohPqrGfjcEOPtsbPu1Dp9-bkzEkNdJtoDl2MYebXYQZ9MEHvLK456oprllimPVV9jWIi5YMbCc";
@@ -136,16 +140,6 @@ const DEFAULT_CATEGORIES = [
   { id: "altro", label: "Altro", pct: 5, color: "#8891A5" },
 ];
 
-// Nomi delle categorie predefinite e della voce "Saldo iniziale" nella lingua scelta quando si CREA il conto
-// (poi restano com'erano: sono dati dell'utente, si rinominano da Impostazioni → Categorie).
-const DEFAULT_CATEGORY_LABELS = {
-  it: { cibo: "Cibo", casa: "Casa", trasporti: "Trasporti", svago: "Svago", salute: "Salute", risparmi: "Risparmi", altro: "Altro" },
-  en: { cibo: "Food", casa: "Home", trasporti: "Transport", svago: "Leisure", salute: "Health", risparmi: "Savings", altro: "Other" },
-  ro: { cibo: "Mâncare", casa: "Casă", trasporti: "Transport", svago: "Timp liber", salute: "Sănătate", risparmi: "Economii", altro: "Altele" },
-  ru: { cibo: "Еда", casa: "Дом", trasporti: "Транспорт", svago: "Развлечения", salute: "Здоровье", risparmi: "Сбережения", altro: "Другое" },
-  zh: { cibo: "餐饮", casa: "住房", trasporti: "交通", svago: "娱乐", salute: "健康", risparmi: "储蓄", altro: "其他" },
-};
-const INITIAL_BALANCE_LABEL = { it: "Saldo iniziale", en: "Initial balance", ro: "Sold inițial", ru: "Начальный баланс", zh: "初始余额" };
 
 const THEMES = {
   indaco: { name: "Indaco", accent: "#00C2A8", accent2: "#E8C77A", bg: "#10142A", bgGrad: "radial-gradient(ellipse 900px 500px at 50% -10%, rgba(0,194,168,0.10), transparent), #10142A" , isLight: false, surface: "#1B2035", surfaceBorder: "#262C42", surfaceAlt: "#20263D", surfaceAltBorder: "#2C3350", surfaceRow: "#161B30", surfaceDeep: "#0E1224", modalBg: "#12162A", modalBorder: "#232945", textStrong: "#E9ECF5", textPrimary: "#C6CCDB", textMuted: "#9AA3B8", onAccent: "#0A0D1A" },
@@ -161,119 +155,6 @@ const THEMES = {
 };
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const CURRENCIES = {
-  EUR: { symbol: "€", locale: "it-IT", label: "Euro (€)" },
-  USD: { symbol: "$", locale: "en-US", label: "US Dollar ($)" },
-  GBP: { symbol: "£", locale: "en-GB", label: "British Pound (£)" },
-  CNY: { symbol: "¥", locale: "zh-CN", label: "人民币 · Yuan (¥)" },
-  RUB: { symbol: "₽", locale: "ru-RU", label: "Российский рубль (₽)" },
-  MDL: { symbol: "lei", locale: "ro-MD", label: "Leu moldovenesc (lei)" },
-  // Valute aggiunte: il nome (con il Paese, es. "peso messicano", "rupia indiana") viene dalla lingua dell'app
-  JPY: { symbol: "¥", locale: "ja-JP-u-nu-latn" },
-  CHF: { symbol: "CHF", locale: "de-CH-u-nu-latn" },
-  CAD: { symbol: "C$", locale: "en-CA-u-nu-latn" },
-  AUD: { symbol: "A$", locale: "en-AU-u-nu-latn" },
-  INR: { symbol: "₹", locale: "en-IN-u-nu-latn" },
-  RON: { symbol: "lei", locale: "ro-RO-u-nu-latn" },
-  UAH: { symbol: "₴", locale: "uk-UA-u-nu-latn" },
-  PLN: { symbol: "zł", locale: "pl-PL-u-nu-latn" },
-  TRY: { symbol: "₺", locale: "tr-TR-u-nu-latn" },
-  BRL: { symbol: "R$", locale: "pt-BR-u-nu-latn" },
-  MXN: { symbol: "MX$", locale: "es-MX-u-nu-latn" },
-  ALL: { symbol: "L", locale: "sq-AL-u-nu-latn" },
-  AMD: { symbol: "֏", locale: "hy-AM-u-nu-latn" },
-  ARS: { symbol: "AR$", locale: "es-AR-u-nu-latn" },
-  AZN: { symbol: "₼", locale: "az-AZ-u-nu-latn" },
-  BAM: { symbol: "KM", locale: "bs-BA-u-nu-latn" },
-  BDT: { symbol: "৳", locale: "bn-BD-u-nu-latn" },
-  BGN: { symbol: "лв", locale: "bg-BG-u-nu-latn" },
-  BOB: { symbol: "Bs", locale: "es-BO-u-nu-latn" },
-  BYN: { symbol: "Br", locale: "be-BY-u-nu-latn" },
-  CLP: { symbol: "CLP$", locale: "es-CL-u-nu-latn" },
-  COP: { symbol: "COL$", locale: "es-CO-u-nu-latn" },
-  CRC: { symbol: "₡", locale: "es-CR-u-nu-latn" },
-  CUP: { symbol: "CUP", locale: "es-CU-u-nu-latn" },
-  CZK: { symbol: "Kč", locale: "cs-CZ-u-nu-latn" },
-  DKK: { symbol: "kr", locale: "da-DK-u-nu-latn" },
-  DOP: { symbol: "RD$", locale: "es-DO-u-nu-latn" },
-  DZD: { symbol: "DA", locale: "en-GB-u-nu-latn" },
-  EGP: { symbol: "E£", locale: "en-GB-u-nu-latn" },
-  ETB: { symbol: "Br", locale: "en-GB-u-nu-latn" },
-  GEL: { symbol: "₾", locale: "ka-GE-u-nu-latn" },
-  GHS: { symbol: "GH₵", locale: "en-GH-u-nu-latn" },
-  GTQ: { symbol: "Q", locale: "es-GT-u-nu-latn" },
-  HKD: { symbol: "HK$", locale: "zh-HK-u-nu-latn" },
-  HUF: { symbol: "Ft", locale: "hu-HU-u-nu-latn" },
-  IDR: { symbol: "Rp", locale: "id-ID-u-nu-latn" },
-  ILS: { symbol: "₪", locale: "en-GB-u-nu-latn" },
-  ISK: { symbol: "kr", locale: "is-IS-u-nu-latn" },
-  JOD: { symbol: "JD", locale: "en-GB-u-nu-latn" },
-  KES: { symbol: "KSh", locale: "en-KE-u-nu-latn" },
-  KGS: { symbol: "сом", locale: "ky-KG-u-nu-latn" },
-  KRW: { symbol: "₩", locale: "ko-KR-u-nu-latn" },
-  KWD: { symbol: "KD", locale: "en-GB-u-nu-latn" },
-  KZT: { symbol: "₸", locale: "kk-KZ-u-nu-latn" },
-  LKR: { symbol: "Rs", locale: "en-GB-u-nu-latn" },
-  MAD: { symbol: "MAD", locale: "en-GB-u-nu-latn" },
-  MKD: { symbol: "ден", locale: "mk-MK-u-nu-latn" },
-  MUR: { symbol: "Rs", locale: "en-MU-u-nu-latn" },
-  MYR: { symbol: "RM", locale: "ms-MY-u-nu-latn" },
-  NGN: { symbol: "₦", locale: "en-NG-u-nu-latn" },
-  NOK: { symbol: "kr", locale: "nb-NO-u-nu-latn" },
-  NPR: { symbol: "Rs", locale: "en-GB-u-nu-latn" },
-  NZD: { symbol: "NZ$", locale: "en-NZ-u-nu-latn" },
-  PEN: { symbol: "S/", locale: "es-PE-u-nu-latn" },
-  PHP: { symbol: "₱", locale: "fil-PH-u-nu-latn" },
-  PKR: { symbol: "Rs", locale: "en-PK-u-nu-latn" },
-  PYG: { symbol: "₲", locale: "es-PY-u-nu-latn" },
-  QAR: { symbol: "QR", locale: "en-GB-u-nu-latn" },
-  RSD: { symbol: "дин", locale: "sr-RS-u-nu-latn" },
-  SAR: { symbol: "SR", locale: "en-GB-u-nu-latn" },
-  SCR: { symbol: "Rs", locale: "en-SC-u-nu-latn" },
-  SEK: { symbol: "kr", locale: "sv-SE-u-nu-latn" },
-  SGD: { symbol: "S$", locale: "en-SG-u-nu-latn" },
-  THB: { symbol: "฿", locale: "th-TH-u-nu-latn" },
-  TND: { symbol: "DT", locale: "en-GB-u-nu-latn" },
-  TWD: { symbol: "NT$", locale: "zh-TW-u-nu-latn" },
-  TZS: { symbol: "TSh", locale: "sw-TZ-u-nu-latn" },
-  UGX: { symbol: "USh", locale: "en-UG-u-nu-latn" },
-  UYU: { symbol: "$U", locale: "es-UY-u-nu-latn" },
-  UZS: { symbol: "soʻm", locale: "uz-UZ-u-nu-latn" },
-  VND: { symbol: "₫", locale: "vi-VN-u-nu-latn" },
-  XAF: { symbol: "FCFA", locale: "fr-CM-u-nu-latn" },
-  XOF: { symbol: "CFA", locale: "fr-SN-u-nu-latn" },
-  ZAR: { symbol: "R", locale: "en-ZA-u-nu-latn" },
-  AED: { symbol: "AED", locale: "en-GB-u-nu-latn" },
-};
-// Ordine nelle liste: prima le sei valute di sempre (nell'ordine di sempre), poi tutte le altre in ordine alfabetico nella lingua dell'app.
-const CURRENCY_MAIN = ["EUR", "USD", "GBP", "CNY", "RUB", "MDL"];
-function currencyDisplayName(code, lang) {
-  const c = CURRENCIES[code];
-  if (c && c.label) return c.label;
-  try {
-    const name = new Intl.DisplayNames([lang || "en"], { type: "currency" }).of(code);
-    return name ? `${name} (${code})` : code;
-  } catch { return code; }
-}
-function currencyGroups(lang) {
-  const main = CURRENCY_MAIN.filter((k) => CURRENCIES[k]);
-  const rest = Object.keys(CURRENCIES).filter((k) => !main.includes(k));
-  let coll;
-  try { coll = new Intl.Collator(lang || "en"); } catch { coll = new Intl.Collator("en"); }
-  rest.sort((a, b) => coll.compare(currencyDisplayName(a, lang), currencyDisplayName(b, lang)));
-  return { main, rest };
-}
-const currency = (n, code = "EUR") => {
-  const c = CURRENCIES[code] || CURRENCIES.EUR;
-  try {
-    return new Intl.NumberFormat(c.locale, { style: "currency", currency: code }).format(n || 0);
-  } catch {
-    return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(n || 0);
-  }
-};
-// Giorno di calendario LOCALE (YYYY-MM-DD). Non si usa toISOString(): è in UTC e nei fusi a est di Greenwich
-// (Italia, Romania, Cina) dopo mezzanotte darebbe ancora "ieri".
-const todayISO = () => localTodayISO();
 
 // Fallback AI: se il parser locale non capisce un messaggio, si poteva chiederlo all'AI.
 // Per ora è DISATTIVATO: nessun testo dell'utente lascia il dispositivo verso servizi AI, e la
@@ -463,38 +344,6 @@ function correctLastTransactionAmount(account, newAmount) {
   return ok2 ? { acc: redone, ok: true, old: removed } : { acc: account, ok: false, old: null };
 }
 
-// ---- Scadenze e debiti ----
-// Una scadenza è un pagamento (o un incasso) da ricordare in una data. A differenza di una ricorrenza
-// NON si registra da sola: quando l'utente tocca "Pagato" si registra la spesa e la scadenza avanza
-// (o si chiude, se era l'ultima rata). Le date sono giorni di calendario "locali" in formato YYYY-MM-DD
-// e i calcoli sono fatti in UTC puro, così il fuso orario non sposta mai il giorno di uno.
-const pad2 = (n) => String(n).padStart(2, "0");
-function localTodayISO(now = new Date()) {
-  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
-}
-function isoParts(iso) {
-  const [y, m, d] = iso.split("-").map(Number);
-  return { y, m, d };
-}
-function partsISO(y, m, d) {
-  return `${String(y).padStart(4, "0")}-${pad2(m)}-${pad2(d)}`;
-}
-function daysInMonth(y, m) {
-  return new Date(Date.UTC(y, m, 0)).getUTCDate(); // m = 1..12
-}
-function isValidYMD(y, m, d) {
-  return Number.isInteger(y) && Number.isInteger(m) && Number.isInteger(d) && m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m);
-}
-function addDaysISO(iso, n) {
-  const { y, m, d } = isoParts(iso);
-  const t = new Date(Date.UTC(y, m - 1, d + n));
-  return partsISO(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
-}
-function daysBetweenISO(a, b) {
-  const pa = isoParts(a);
-  const pb = isoParts(b);
-  return Math.round((Date.UTC(pb.y, pb.m - 1, pb.d) - Date.UTC(pa.y, pa.m - 1, pa.d)) / 86400000);
-}
 // Prossima data di una scadenza ripetuta, ancorata al giorno originale (es. il 31 → ultimo giorno dei mesi più corti).
 function nextDueDate(due, fromISO) {
   const { y, m } = isoParts(fromISO);
@@ -510,7 +359,6 @@ function nextDueDate(due, fromISO) {
   return partsISO(ny, nm, Math.min(anchor.d, daysInMonth(ny, nm)));
 }
 
-const DUE_LOCALES = { it: "it-IT", en: "en-GB", ro: "ro-RO", ru: "ru-RU", zh: "zh-CN" };
 function formatDueDate(iso, lang, { weekday = false, year = false } = {}) {
   const { y, m, d } = isoParts(iso);
   try {
@@ -595,212 +443,6 @@ function payDue(account, dueId, categoryOverride) {
   return { acc, ok: true, due, nextDate: next ? next.date : null, cleared };
 }
 
-// ---- Scadenze: riconoscimento dei comandi in chat (5 lingue) ----
-// Mesi in italiano, inglese, rumeno e russo (testo già normalizzato: minuscolo, senza accenti; in russo "й" diventa "и").
-const DUE_MONTH_SRC = [
-  "gennaio|gen|january|jan|ianuarie|ian|январ[ьяюе]?",
-  "febbraio|feb|february|februarie|феврал[ьяюе]?",
-  "marzo|mar|march|martie|март[ае]?",
-  "aprile|apr|april|aprilie|апрел[ьяюе]?",
-  "maggio|mag|may|mai|ма[яиюе]",
-  "giugno|giu|june|jun|iunie|iun|июн[ьяюе]?",
-  "luglio|lug|july|jul|iulie|iul|июл[ьяюе]?",
-  "agosto|ago|august|aug|август[ае]?",
-  "settembre|set|september|sept|sep|septembrie|сентябр[ьяюе]?",
-  "ottobre|ott|october|oct|octombrie|октябр[ьяюе]?",
-  "novembre|nov|november|noiembrie|ноябр[ьяюе]?",
-  "dicembre|dic|december|dec|decembrie|декабр[ьяюе]?",
-];
-const DUE_MONTH_RES = DUE_MONTH_SRC.map((s) => new RegExp(`^(?:${s})$`));
-function dueMonthOf(token) {
-  const i = DUE_MONTH_RES.findIndex((re) => re.test(token));
-  return i < 0 ? 0 : i + 1;
-}
-// Come normalizeText ma carattere per carattere, così la lunghezza non cambia e le posizioni trovate
-// nel testo normalizzato valgono anche nel testo originale (da cui ritagliamo il nome della scadenza).
-function normalizeSameLength(s) {
-  let out = "";
-  for (let i = 0; i < s.length; i++) {
-    const n = s[i].toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    out += n.length === 1 ? n : s[i];
-  }
-  return out;
-}
-const DUE_TRIGGER_RE = /(?<![a-zа-я])(?:ricordami|ricordati|promemoria|avvisami|remind\s+me|reminder|amintes[a-z]*[\s-]*mi|reamintes[a-z]*[\s-]*mi|memento|напомни(?:ть)?|напоминани[ея])(?![a-zа-я])|提醒/;
-const DUE_REPEAT_RES = [
-  ["weekly", /ogni\s+settimana|every\s+week|weekly|in\s+fiecare\s+saptamana|каждую\s+неделю|каждая\s+неделя|每周|每星期/],
-  ["monthly", /ogni\s+mese|every\s+month|monthly|in\s+fiecare\s+luna|каждый\s+месяц|каждого\s+месяца|каждыи\s+месяц|每月|每个月/],
-  ["yearly", /ogni\s+anno|every\s+year|yearly|annually|in\s+fiecare\s+an|каждый\s+год|каждого\s+года|каждыи\s+год|每年/],
-];
-const DUE_INCOME_RE = /(?<![a-zа-я])(?:incasso|incassare|incassero|riscuotere|ricevere|ricevo|mi\s+pagano|mi\s+devono|mi\s+arriva|stipendio|receive|get\s+paid|collect|income|salary|incasez|incasare|primesc|salariu|получить|получу|зарплат[а-я]*|поступлен[а-я]*)(?![a-zа-я])|收到|收入|工资|收款/;
-const DUE_CURRENCY = "(?:€|eur(?:o|os)?|usd|dollar[ie]?|\\$|£|gbp|lei|ron|mdl|руб[а-я]*|₽|евро|元|块|塊|¥|欧元|欧)";
-
-// Cerca la data nel testo normalizzato. Ritorna { iso, rolled, start, end } oppure null.
-function dueFindDate(norm, todayISO) {
-  const t = isoParts(todayISO);
-  const yearOf = (s) => (!s ? null : s.length === 2 ? 2000 + parseInt(s, 10) : s.length === 4 ? parseInt(s, 10) : NaN);
-  const resolve = (y, mo, d, start, end) => {
-    let rolled = false;
-    let year = y;
-    if (year == null) {
-      year = t.y;
-      for (let k = 0; k < 5; k++) { // es. 29 febbraio: passa al primo anno in cui esiste
-        if (isValidYMD(year, mo, d) && partsISO(year, mo, d) >= todayISO) break;
-        year += 1;
-        rolled = true;
-      }
-    }
-    if (!isValidYMD(year, mo, d) || Number.isNaN(year)) return null;
-    return { iso: partsISO(year, mo, d), rolled, start, end };
-  };
-  let m;
-  // 1) 2026-11-23
-  m = norm.match(/(?<![0-9])(20\d{2})-(\d{2})-(\d{2})(?![0-9])/);
-  if (m) { const r = resolve(+m[1], +m[2], +m[3], m.index, m.index + m[0].length); if (r) return r; }
-  // 2) cinese: 11月23日 / 2026年11月23日
-  m = norm.match(/(?:(20\d{2})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*[日号號]?/);
-  if (m) { const r = resolve(m[1] ? +m[1] : null, +m[2], +m[3], m.index, m.index + m[0].length); if (r) return r; }
-  // 3) 23/11 oppure 23/11/2026 (giorno/mese; se il primo numero è ≤12 e il secondo >12, è mese/giorno)
-  for (const x of norm.matchAll(/(?<![0-9/.])(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?![0-9/])/g)) {
-    let a = +x[1];
-    let b = +x[2];
-    let day = a;
-    let mon = b;
-    if (a <= 12 && b > 12) { mon = a; day = b; }
-    const y = yearOf(x[3]);
-    if (Number.isNaN(y)) continue;
-    const r = resolve(y, mon, day, x.index, x.index + x[0].length);
-    if (r) return r;
-  }
-  // 4) 23.11.2026 / 23-11-26 (solo con l'anno, per non confondere un importo come 12.5 con una data)
-  m = norm.match(/(?<![0-9.\-])(\d{1,2})[.\-](\d{1,2})[.\-](\d{4}|\d{2})(?![0-9])/);
-  if (m) { const r = resolve(yearOf(m[3]), +m[2], +m[1], m.index, m.index + m[0].length); if (r) return r; }
-  // 5) 23 novembre / 23 di novembre / 23rd of November / 23 ноября (+ anno)
-  for (const x of norm.matchAll(/(?<![0-9])(\d{1,2})(?:º|°|st|nd|rd|th)?\s*(?:(?:di|of|de)\s+|d['’]\s*)?([a-zа-яё]{3,})(?:\s*,?\s*(20\d{2})(?![0-9]))?/g)) {
-    const mon = dueMonthOf(x[2]);
-    if (!mon) continue;
-    const r = resolve(x[3] ? +x[3] : null, mon, +x[1], x.index, x.index + x[0].length);
-    if (r) return r;
-  }
-  // 6) November 23 / Nov 23rd, 2026
-  for (const x of norm.matchAll(/(?<![a-zа-яё])([a-zа-яё]{3,})\s*(\d{1,2})(?:st|nd|rd|th)?(?![0-9a-zа-яё])(?:\s*,?\s*(20\d{2})(?![0-9]))?/g)) {
-    const mon = dueMonthOf(x[1]);
-    if (!mon) continue;
-    const r = resolve(x[3] ? +x[3] : null, mon, +x[2], x.index, x.index + x[0].length);
-    if (r) return r;
-  }
-  // 7) relative: dopodomani / domani / oggi / tra N giorni (anche nelle altre lingue)
-  const rel = (re, days) => {
-    const x = norm.match(re);
-    return x ? { iso: addDaysISO(todayISO, days), rolled: false, start: x.index, end: x.index + x[0].length } : null;
-  };
-  m = norm.match(/(?<![a-zа-я])(?:tra|fra|in|peste|через)\s+(\d{1,3})\s*(?:giorni|giorno|days?|zile|zi|дней|днеи|дня|день)(?![a-zа-я])|(\d{1,3})\s*天[后後]/);
-  if (m) return { iso: addDaysISO(todayISO, +(m[1] || m[2])), rolled: false, start: m.index, end: m.index + m[0].length };
-  return (
-    rel(/(?<![a-zа-я])(?:dopodomani|day\s+after\s+tomorrow|poimaine|послезавтра)(?![a-zа-я])|后天|後天/, 2) ||
-    rel(/(?<![a-zа-я])(?:domani|tomorrow|maine|завтра)(?![a-zа-я])|明天|明日/, 1) ||
-    rel(/(?<![a-zа-я])(?:oggi|today|azi|сегодня)(?![a-zа-я])|今天|今日/, 0)
-  );
-}
-// Importo: preferisce il numero vicino a un simbolo/parola di valuta; gestisce 1.200,50 e 1,200.50.
-function dueFindAmount(norm) {
-  const cands = [];
-  for (const x of norm.matchAll(/(\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?(?![0-9])|\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)/g)) {
-    const raw = x[1];
-    const start = x.index;
-    const end = start + raw.length;
-    const after = norm.slice(end, end + 12);
-    const before = norm.slice(Math.max(0, start - 8), start);
-    const curAfter = after.match(new RegExp(`^\\s*${DUE_CURRENCY}`));
-    const curBefore = before.match(new RegExp(`${DUE_CURRENCY}\\s*$`));
-    let value;
-    if (/^\d{1,3}([ \u00a0\u202f]\d{3})+([.,]\d{1,2})?$/.test(raw)) value = parseFloat(raw.replace(/[ \u00a0\u202f]/g, "").replace(",", "."));
-    else if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(raw)) value = parseFloat(raw.replace(/\./g, "").replace(",", "."));
-    else if (/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(raw)) value = parseFloat(raw.replace(/,/g, ""));
-    else value = parseFloat(raw.replace(",", "."));
-    if (!(value > 0) || value >= 1e9) continue;
-    cands.push({
-      value,
-      near: !!(curAfter || curBefore),
-      start: curBefore ? start - curBefore[0].length : start,
-      end: curAfter ? end + curAfter[0].length : end,
-    });
-  }
-  return cands.find((c) => c.near) || cands[0] || null;
-}
-const DUE_FILLER_ANY = new Set([
-  "ricordami", "ricordati", "promemoria", "avvisami", "che", "devo", "dobbiamo", "dovro", "pagare", "pago", "euro", "eur", "euros",
-  "remind", "me", "that", "need", "needs", "must", "have", "pay", "should", "usd", "ca", "sa", "trebuie", "platesc", "lei", "ron",
-  "напомни", "мне", "надо", "нужно", "что", "заплатить", "оплатить",
-]);
-const DUE_FILLER_EDGE = new Set([
-  "il", "lo", "la", "le", "i", "gli", "l", "un", "una", "uno", "di", "del", "dello", "della", "dei", "a", "al", "alla", "da", "per", "entro", "in", "su", "e",
-  "the", "an", "to", "for", "on", "by", "of", "and", "pe", "de", "din", "pentru", "si", "за", "на", "в", "до", "к", "по", "и",
-]);
-const DUE_DEFAULT_LABEL = { it: "Scadenza", en: "Due payment", ro: "Scadență", ru: "Платёж", zh: "到期付款" };
-function dueExtractLabel(rawWork, normWork, lang) {
-  let text = rawWork;
-  // dopo "per" / "for" / "pentru" / "за" c'è l'oggetto del pagamento
-  const kw = normWork.match(/(?<![a-zа-я])(?:per|for|pentru|за)(?![a-zа-я])|[为為]|用于|关于/);
-  if (kw) {
-    const after = text.slice(kw.index + kw[0].length);
-    if (after.trim().length >= 2) text = after;
-  }
-  const clean = (w) => normalizeText(w).replace(/[^a-zа-яё0-9']/g, "");
-  let toks = text.split(/\s+/).filter(Boolean).filter((w) => !DUE_FILLER_ANY.has(clean(w)));
-  while (toks.length && DUE_FILLER_EDGE.has(clean(toks[0]))) toks.shift();
-  while (toks.length && DUE_FILLER_EDGE.has(clean(toks[toks.length - 1]))) toks.pop();
-  let label = toks.join(" ");
-  label = label.replace(/提醒我?|需要|我|要|得|付款|支付|付|请|把|块|塊|欧元|元|欧/g, "");
-  label = label.replace(/^(?:l|un|dell|all|dall|sull|nell|d)['’]\s*/i, "").replace(/^[\s,.;:!?\-–]+|[\s,.;:!?\-–]+$/g, "");
-  if (!label) return DUE_DEFAULT_LABEL[lang] || DUE_DEFAULT_LABEL.it;
-  label = label.slice(0, 60);
-  return label.charAt(0).toUpperCase() + label.slice(1);
-}
-// Riconosce "ricordami che il 23 novembre devo pagare 200 per l'assicurazione" (e gli equivalenti in en/ro/ru/zh).
-// Ritorna null se il messaggio non è un promemoria; { ok:false, reason } se lo è ma manca la data o l'importo;
-// altrimenti { ok:true, due: {...campi}, rolled } (rolled = la data di quest'anno era passata: ho scelto l'anno dopo).
-function parseDueCommand(rawText, todayISO, lang, account) {
-  const raw = rawText.normalize("NFC");
-  const norm = normalizeSameLength(raw);
-  const trig = norm.match(DUE_TRIGGER_RE);
-  if (!trig) return null;
-  let work = norm;
-  let rawWork = raw;
-  const cut = (a, b) => {
-    work = work.slice(0, a) + " ".repeat(b - a) + work.slice(b);
-    rawWork = rawWork.slice(0, a) + " ".repeat(b - a) + rawWork.slice(b);
-  };
-  cut(trig.index, trig.index + trig[0].length);
-  const found = dueFindDate(work, todayISO);
-  if (!found) return { ok: false, reason: "date" };
-  cut(found.start, found.end);
-  let repeat = "none";
-  for (const [key, re] of DUE_REPEAT_RES) {
-    const x = work.match(re);
-    if (x) { repeat = key; cut(x.index, x.index + x[0].length); break; }
-  }
-  const isIncome = DUE_INCOME_RE.test(work);
-  const amt = dueFindAmount(work);
-  if (!amt) return { ok: false, reason: "amount" };
-  cut(amt.start, amt.end);
-  const label = dueExtractLabel(rawWork, work, lang);
-  let category = "";
-  if (account && account.categories) category = detectCategory(normalizeText(label), account.categories, account.learnedTerms) || "";
-  return { ok: true, rolled: found.rolled, due: { label, amount: amt.value, type: isIncome ? "entrata" : "spesa", category, date: found.iso, repeat } };
-}
-// "quali scadenze ho?" / "what's due" / "scadențe" / "мои платежи" / "到期款项": solo se è l'intero messaggio.
-const DUE_LIST_PATTERNS = [
-  /^(?:quali|che|mostrami|mostra|elenca|dimmi)?\s*(?:le\s+)?(?:mie\s+)?(?:prossime\s+)?scadenze(?:\s+ho)?\s*[?.!]*$/,
-  /^(?:what(?:'s|\s+is)?\s+due|what\s+(?:deadlines|payments)\s+do\s+i\s+have|(?:show|list)\s+(?:me\s+)?(?:my\s+|the\s+)?(?:upcoming\s+)?(?:deadlines|dues|payments)|(?:my\s+|upcoming\s+)(?:deadlines|dues|payments)|deadlines)\s*[?.!]*$/,
-  /^(?:ce\s+)?(?:arata(?:-mi)?\s+)?(?:urmatoarele\s+|scadentele\s+mele|scadentele|scadente)(?:\s+am)?\s*[?.!]*$/,
-  /^(?:какие\s+)?(?:у\s+меня\s+)?(?:предстоящие\s+|ближайшие\s+|мои\s+)?(?:платежи|сроки|напоминания)(?:\s+у\s+меня)?\s*[?.!]*$/,
-  /^(?:我的|查看|显示)?(?:近期|即将)?(?:到期|待付款|待付)(?:的)?(?:款项|付款|账单|事项|提醒)?(?:有哪些|是什么)?\s*[？?。.!！]*$/,
-];
-function matchDueListCommand(rawText) {
-  const n = normalizeText(rawText).trim();
-  return DUE_LIST_PATTERNS.some((re) => re.test(n));
-}
 
 
 // ---- recurring income/expenses (stipendi, pagette, abbonamenti…) ----
@@ -896,8 +538,6 @@ function processAllRecurring(accounts) {
   return { accounts: next, changed };
 }
 
-const LANGUAGES = { it: "Italiano", en: "English", ro: "Română", ru: "Русский", zh: "中文" };
-const LANGUAGE_NAMES_FOR_AI = { it: "Italian", en: "English", ro: "Romanian", ru: "Russian", zh: "Chinese (Simplified)" };
 
 function buildChatSystemPrompt(account, lang) {
   const catList = Object.entries(account.categories).map(([id, c]) => `${id} (${c.label}, ${c.pct}%)`).join(", ");
@@ -931,777 +571,8 @@ Rispondi SOLO con JSON su una riga: {"amount":12.5,"category":"cibo","note":"nom
 Se non riesci a leggere un importo con certezza, rispondi {"error":"breve motivo"}. Non inventare mai dati che non vedi nell'immagine.`;
 }
 
-// ---- traduzioni per i messaggi generati localmente (senza AI) ----
-const T = {
-  it: {
-    expense: "Uscita", income: "Entrata",
-    txRegistered: (label, amt, note, cur) => `${label} registrata: ${currency(amt, cur)}${note ? " · " + note : ""}`,
-    balanceSet: (amt, cur) => `Fatto! Saldo totale impostato a ${currency(amt, cur)}, categorie ricalcolate in base alle percentuali.`,
-    txCorrected: (label, oldAmt, newAmt, cur, bal) => `Corretto: ${label.toLowerCase()} era ${currency(oldAmt, cur)}, ora è ${currency(newAmt, cur)}. Saldo: ${currency(bal, cur)}.`,
-    txCorrectFailed: "Non ho trovato nessuna operazione recente da correggere.",
-    undoBtn: 'Annulla ultima', undoTitle: "Annullare l'ultima operazione?", undoAsk: (label, amt, cat, cur) => `${label}: ${currency(amt, cur)} · ${cat}. Saldo e categorie torneranno com'erano prima.`,
-    txUndone: (label, amt, cur, bal) => `Annullata: ${label.toLowerCase()} da ${currency(amt, cur)}. Saldo: ${currency(bal, cur)}.`, txUndoFailed: "Non c'è nessuna operazione da annullare.", txUndoNoDetails: 'Questa operazione è precedente agli ultimi aggiornamenti e non si può annullare con precisione.', txUndoBlocked: "Questo trasferimento non si può annullare: nell'altro conto sono state registrate altre operazioni dopo.",
-    archiveFromHere: "Archivia da qui in su", archivedBanner: (n) => `${n} ${n === 1 ? "messaggio archiviato" : "messaggi archiviati"}`, archivedShow: "Mostra", archivedHide: "Nascondi", archivedRestore: "Ripristina tutti", scrollUpAria: "Vai più su", scrollDownAria: "Vai più giù",
-    dailyRecapBanner: (net, bal, cur) => `Ieri: ${net >= 0 ? "+" : ""}${currency(net, cur)} · Saldo: ${currency(bal, cur)} — tocca per i dettagli`,
-    dailyRecapMessage: (net, bal, cur) => `📊 Riepilogo di ieri: hai ${net >= 0 ? "guadagnato" : "speso"} ${currency(Math.abs(net), cur)} netti. Il tuo saldo attuale è ${currency(bal, cur)}.`,
-    txFailed: "Non sono riuscito a registrarla, riprova.",
-    txNotUnderstood: "Non ho capito. Prova a scrivere importo e categoria, ad esempio «ho speso 15 euro per il cibo» o «ho guadagnato 200 euro».",
-    pushHourLabel: "Ora della notifica", pushDuesLabel: "Avvisami delle scadenze", pushDuesDesc: "Il giorno prima e il giorno stesso, nella stessa notifica del riepilogo.", pushBudgetLabel: "Avvisami del budget", pushBudgetDesc: "Il giorno dopo, se hai superato il 25%, 50%, 75%, 85% o 100% del budget di una categoria, nella stessa notifica del riepilogo.", pushLabel: "Notifiche sul telefono", pushDesc: "Riepilogo di ieri, scadenze e budget, in una notifica al giorno all’ora scelta. Richiede la sincronizzazione.", pushIntro: "Per comporre la notifica, il nostro server legge il tuo wallet sincronizzato. Salviamo inoltre l’indirizzo di notifica di questo dispositivo, la lingua, l’ora, il fuso orario e il conto scelto. Puoi disattivarla quando vuoi: l’iscrizione viene cancellata. Dettagli nella Privacy Policy.", pushActivate: "Attiva", pushCancel: "Annulla", pushHideLabel: "Nascondi gli importi nella notifica", pushHideDesc: "La notifica dirà solo che il riepilogo è pronto.", pushUnsupported: "Questo browser non supporta le notifiche push.", pushIosInstall: "Su iPhone le notifiche funzionano solo con l’app aggiunta alla schermata Home: tocca Condividi → «Aggiungi alla schermata Home», poi riapri Finbar da lì.", pushNeedSync: "Per ricevere la notifica serve la sincronizzazione: il riepilogo viene composto dal server a partire dal tuo wallet.", pushGoSync: "Vai alla sincronizzazione", pushDenied: "Hai bloccato le notifiche per questo sito: riattivale dalle impostazioni del browser o del telefono, poi torna qui.", pushBrave: "Stai usando Brave: per ricevere le notifiche attiva «Use Google services for push messaging» in brave://settings/privacy.", pushError: "Non sono riuscito ad attivare le notifiche. Riprova più tardi.", pushActiveNote: (h) => `Riceverai le notifiche ogni giorno alle ${String(h).padStart(2, "0")}:00.`,
-    duesMenu: "Scadenze e debiti", duesIntro: "Ricorda pagamenti e rate. Quando paghi tocca «Pagato»: la spesa viene registrata e la scadenza avanza.", duesEmpty: "Nessuna scadenza. Scrivi in chat «ricordami che il 23 novembre devo pagare 200» oppure aggiungila qui sotto.", duesCardTitle: "Prossime scadenze", duesSeeAll: "Vedi tutte", duesPaidBtn: "Pagato", duesReceivedBtn: "Incassato", duesToday: "oggi", duesTomorrow: "domani", duesNamePh: "es. Assicurazione auto", duesDateLabel: "Scade il", duesRepeatNone: "Una volta sola", duesWeekly: "Ogni settimana", duesMonthly: "Ogni mese", duesYearly: "Ogni anno", duesCategoryAsk: "Scelgo quando pago", duesInstTotalPh: "Rate in tutto", duesInstPaidPh: "Già pagate", duesInstHint: "Facoltativo, per un debito a rate: quante rate ci sono in tutto e quante ne hai già pagate.", duesAddBtn: "Aggiungi scadenza", duesSaveBtn: "Salva modifiche", duesCancelBtn: "Annulla", duesFormError: "Controlla nome, importo, data ed eventuali rate.", duesPickCategory: "In quale categoria registro il pagamento?", duesPayFailed: "Non sono riuscito a registrare il pagamento: controlla la categoria della scadenza.", dueHelp: "Non ho capito la data o l'importo. Prova così: «ricordami che il 23 novembre devo pagare 200 per l'assicurazione».", dueListHeader: "Prossime scadenze:", dueListEmpty: "Non hai scadenze in programma.", duesInDays: (n) => `tra ${n} giorni`, duesOverdue: (n) => `scaduta da ${n} ${n === 1 ? "giorno" : "giorni"}`, duesRateInfo: (k, total, left, amt) => `rata ${k} di ${total} · restano ${left} · ≈ ${amt}`, dueAdded: (label, when, amount, cur, isIncome, rep) => `Promemoria creato: ${when} · ${currency(amount, cur)} · ${label}${rep ? ` · ${rep}` : ""}. Quando ${isIncome ? "l'hai incassato" : "hai pagato"}, tocca «${isIncome ? "Incassato" : "Pagato"}» nella Dashboard. Per cambiarlo o toglierlo: Impostazioni → Scadenze e debiti.`, duePaidMsg: (label, amount, cur, bal, nextWhen, cleared, isIncome) => `${isIncome ? "Incassato" : "Pagato"}: ${label} · ${currency(amount, cur)}. Saldo: ${currency(bal, cur)}.${cleared ? " Era l'ultima rata: debito estinto." : nextWhen ? ` Prossima scadenza: ${nextWhen}.` : ""}`,
-    needCategory: (label, amt, cur) => `Ho capito ${label === "Uscita" ? "un'uscita" : "un'entrata"} di ${currency(amt, cur)}, ma non la categoria. Scegline una qui sotto:`,
-    balanceAnswer: (name, amt, cur) => `Il saldo di ${name} è ${currency(amt, cur)}.`,
-    categoryBalanceAnswer: (amt, cat, cur) => `Hai ${currency(amt, cur)} nella categoria ${cat}.`,
-    spentAnswer: (cat, amt, period, cur) => `Hai speso${cat ? " in " + cat : ""} ${currency(amt, cur)} ${period}.`,
-    earnedAnswer: (cat, amt, period, cur) => `Hai guadagnato${cat ? " in " + cat : ""} ${currency(amt, cur)} ${period}.`,
-    periods: { today: "oggi", week: "questa settimana", month: "questo mese", lastMonth: "il mese scorso", year: "quest'anno", total: "in totale" },
-    chooseCategory: "Scegli una categoria", splitAll: "Dividi su tutte le categorie", dividedAll: "divisa su tutte le categorie", cancel: "Annulla",
-    savedTx: (label, amt, cat, cur) => `${label} registrata: ${currency(amt, cur)} · ${cat}`,
-    placeholder: "Scrivi o parla…", listening: "Ti ascolto…", thinking: "sto pensando…",
-    receiptRead: "📷 Scontrino letto", confirm: "Conferma",
-    wordTaughtType: (word, typeLabel) => `Fatto! D'ora in poi "${word}" lo tratterò come ${typeLabel.toLowerCase()}.`,
-    wordTaughtCategory: (word, catLabel) => `Fatto! D'ora in poi "${word}" lo collegherò alla categoria ${catLabel}.`,
-    wordTeachUnknown: (meaning) => `Non ho capito a cosa collegare "${meaning}". Prova con "entrata", "uscita" o il nome di una categoria esistente.`,
-  },
-  en: {
-    expense: "Expense", income: "Income",
-    txRegistered: (label, amt, note, cur) => `${label} recorded: ${currency(amt, cur)}${note ? " · " + note : ""}`,
-    balanceSet: (amt, cur) => `Done! Total balance set to ${currency(amt, cur)}, categories recalculated based on percentages.`,
-    txCorrected: (label, oldAmt, newAmt, cur, bal) => `Corrected: the ${label.toLowerCase()} was ${currency(oldAmt, cur)}, now it's ${currency(newAmt, cur)}. Balance: ${currency(bal, cur)}.`,
-    txCorrectFailed: "I couldn't find a recent transaction to correct.",
-    undoBtn: 'Undo last', undoTitle: 'Undo the last transaction?', undoAsk: (label, amt, cat, cur) => `${label}: ${currency(amt, cur)} · ${cat}. Balance and categories will go back to how they were.`,
-    txUndone: (label, amt, cur, bal) => `Undone: the ${label.toLowerCase()} of ${currency(amt, cur)}. Balance: ${currency(bal, cur)}.`, txUndoFailed: "There's no transaction to undo.", txUndoNoDetails: "This transaction predates the latest updates and can't be undone accurately.", txUndoBlocked: "This transfer can't be undone: other transactions were recorded in the other account afterwards.",
-    archiveFromHere: "Archive from here up", archivedBanner: (n) => `${n} archived message${n === 1 ? "" : "s"}`, archivedShow: "Show", archivedHide: "Hide", archivedRestore: "Restore all", scrollUpAria: "Scroll up", scrollDownAria: "Scroll down",
-    dailyRecapBanner: (net, bal, cur) => `Yesterday: ${net >= 0 ? "+" : ""}${currency(net, cur)} · Balance: ${currency(bal, cur)} — tap for details`,
-    dailyRecapMessage: (net, bal, cur) => `📊 Yesterday's recap: you ${net >= 0 ? "earned" : "spent"} ${currency(Math.abs(net), cur)} net. Your current balance is ${currency(bal, cur)}.`,
-    txFailed: "I couldn't record it, please try again.",
-    txNotUnderstood: "I didn't get that. Try an amount and a category, for example “I spent 15 on food” or “I earned 200”.",
-    pushHourLabel: "Notification time", pushDuesLabel: "Remind me of due dates", pushDuesDesc: "The day before and on the day, in the same notification as the recap.", pushBudgetLabel: "Alert me about budgets", pushBudgetDesc: "The day after, if you passed 25%, 50%, 75%, 85% or 100% of a category’s budget, in the same notification as the recap.", pushLabel: "Phone notifications", pushDesc: "Yesterday’s recap, due dates and budgets, in one notification a day at the time you choose. Requires sync.", pushIntro: "To compose the notification, our server reads your synced wallet. We also store this device’s notification address, your language, the time, your time zone and the chosen account. You can turn it off any time: the registration is deleted. Details in the Privacy Policy.", pushActivate: "Turn on", pushCancel: "Cancel", pushHideLabel: "Hide amounts in the notification", pushHideDesc: "The notification will only say the recap is ready.", pushUnsupported: "This browser doesn’t support push notifications.", pushIosInstall: "On iPhone, notifications only work with the app added to the Home Screen: tap Share → “Add to Home Screen”, then reopen Finbar from there.", pushNeedSync: "To get the notification you need sync: the recap is composed by the server from your wallet.", pushGoSync: "Go to sync", pushDenied: "You’ve blocked notifications for this site: re-enable them in your browser or phone settings, then come back here.", pushBrave: "You’re using Brave: to receive notifications, turn on “Use Google services for push messaging” in brave://settings/privacy.", pushError: "I couldn’t turn on notifications. Please try again later.", pushActiveNote: (h) => `You’ll get notifications every day at ${String(h).padStart(2, "0")}:00.`,
-    duesMenu: "Due dates & debts", duesIntro: "Reminders for payments and installments. When you pay, tap “Paid”: the expense is recorded and the due date moves on.", duesEmpty: "No due dates. Write in the chat “remind me on November 23 to pay 200” or add one below.", duesCardTitle: "Upcoming due dates", duesSeeAll: "See all", duesPaidBtn: "Paid", duesReceivedBtn: "Received", duesToday: "today", duesTomorrow: "tomorrow", duesNamePh: "e.g. Car insurance", duesDateLabel: "Due on", duesRepeatNone: "One time", duesWeekly: "Every week", duesMonthly: "Every month", duesYearly: "Every year", duesCategoryAsk: "I’ll choose when I pay", duesInstTotalPh: "Total installments", duesInstPaidPh: "Already paid", duesInstHint: "Optional, for a debt paid in installments: how many installments in total and how many you’ve already paid.", duesAddBtn: "Add due date", duesSaveBtn: "Save changes", duesCancelBtn: "Cancel", duesFormError: "Check the name, amount, date and any installments.", duesPickCategory: "Which category should I record the payment in?", duesPayFailed: "I couldn’t record the payment: check the due date’s category.", dueHelp: "I didn’t catch the date or the amount. Try: “remind me on November 23 to pay 200 for car insurance”.", dueListHeader: "Upcoming due dates:", dueListEmpty: "You have no upcoming due dates.", duesInDays: (n) => `in ${n} days`, duesOverdue: (n) => `${n} ${n === 1 ? "day" : "days"} overdue`, duesRateInfo: (k, total, left, amt) => `installment ${k} of ${total} · ${left} left · ≈ ${amt}`, dueAdded: (label, when, amount, cur, isIncome, rep) => `Reminder created: ${when} · ${currency(amount, cur)} · ${label}${rep ? ` · ${rep}` : ""}. When you’ve ${isIncome ? "received it" : "paid"}, tap “${isIncome ? "Received" : "Paid"}” on the Dashboard. To change or remove it: Settings → Due dates & debts.`, duePaidMsg: (label, amount, cur, bal, nextWhen, cleared, isIncome) => `${isIncome ? "Received" : "Paid"}: ${label} · ${currency(amount, cur)}. Balance: ${currency(bal, cur)}.${cleared ? " That was the last installment: debt paid off." : nextWhen ? ` Next due date: ${nextWhen}.` : ""}`,
-    needCategory: (label, amt, cur) => `I understood ${label === "Expense" ? "an expense" : "an income"} of ${currency(amt, cur)}, but not the category. Pick one below:`,
-    balanceAnswer: (name, amt, cur) => `${name}'s balance is ${currency(amt, cur)}.`,
-    categoryBalanceAnswer: (amt, cat, cur) => `You have ${currency(amt, cur)} in the ${cat} category.`,
-    spentAnswer: (cat, amt, period, cur) => `You spent${cat ? " on " + cat : ""} ${currency(amt, cur)} ${period}.`,
-    earnedAnswer: (cat, amt, period, cur) => `You earned${cat ? " from " + cat : ""} ${currency(amt, cur)} ${period}.`,
-    periods: { today: "today", week: "this week", month: "this month", lastMonth: "last month", year: "this year", total: "in total" },
-    chooseCategory: "Choose a category", splitAll: "Split across all categories", dividedAll: "split across all categories", cancel: "Cancel",
-    savedTx: (label, amt, cat, cur) => `${label} recorded: ${currency(amt, cur)} · ${cat}`,
-    placeholder: "Type or speak…", listening: "Listening…", thinking: "thinking…",
-    receiptRead: "📷 Receipt read", confirm: "Confirm",
-    wordTaughtType: (word, typeLabel) => `Got it! From now on I'll treat "${word}" as ${typeLabel.toLowerCase()}.`,
-    wordTaughtCategory: (word, catLabel) => `Got it! From now on I'll link "${word}" to the ${catLabel} category.`,
-    wordTeachUnknown: (meaning) => `I didn't understand what to link "${meaning}" to. Try "income", "expense" or an existing category name.`,
-  },
-  ro: {
-    expense: "Cheltuială", income: "Venit",
-    txRegistered: (label, amt, note, cur) => `${label} înregistrată: ${currency(amt, cur)}${note ? " · " + note : ""}`,
-    balanceSet: (amt, cur) => `Gata! Soldul total a fost setat la ${currency(amt, cur)}, categoriile au fost recalculate pe baza procentelor.`,
-    txCorrected: (label, oldAmt, newAmt, cur, bal) => `Corectat: ${label.toLowerCase()} era ${currency(oldAmt, cur)}, acum este ${currency(newAmt, cur)}. Sold: ${currency(bal, cur)}.`,
-    txCorrectFailed: "Nu am găsit nicio operațiune recentă de corectat.",
-    undoBtn: 'Anulează ultima', undoTitle: 'Anulezi ultima operațiune?', undoAsk: (label, amt, cat, cur) => `${label}: ${currency(amt, cur)} · ${cat}. Soldul și categoriile vor reveni cum erau.`,
-    txUndone: (label, amt, cur, bal) => `Anulat: ${label.toLowerCase()} de ${currency(amt, cur)}. Sold: ${currency(bal, cur)}.`, txUndoFailed: 'Nu există nicio operațiune de anulat.', txUndoNoDetails: 'Această operațiune este anterioară ultimelor actualizări și nu poate fi anulată cu precizie.', txUndoBlocked: 'Acest transfer nu poate fi anulat: în celălalt cont au fost înregistrate ulterior alte operațiuni.',
-    archiveFromHere: "Arhivează de aici în sus", archivedBanner: (n) => `${n} ${n === 1 ? "mesaj arhivat" : "mesaje arhivate"}`, archivedShow: "Arată", archivedHide: "Ascunde", archivedRestore: "Restaurează tot", scrollUpAria: "Mai sus", scrollDownAria: "Mai jos",
-    dailyRecapBanner: (net, bal, cur) => `Ieri: ${net >= 0 ? "+" : ""}${currency(net, cur)} · Sold: ${currency(bal, cur)} — atinge pentru detalii`,
-    dailyRecapMessage: (net, bal, cur) => `📊 Rezumatul de ieri: ai ${net >= 0 ? "câștigat" : "cheltuit"} ${currency(Math.abs(net), cur)} net. Soldul tău actual este ${currency(bal, cur)}.`,
-    txFailed: "Nu am putut înregistra, încearcă din nou.",
-    txNotUnderstood: "Nu am înțeles. Încearcă cu o sumă și o categorie, de exemplu „am cheltuit 15 la mâncare” sau „am câștigat 200”.",
-    pushHourLabel: "Ora notificării", pushDuesLabel: "Anunță-mă despre scadențe", pushDuesDesc: "Cu o zi înainte și în ziua respectivă, în aceeași notificare cu rezumatul.", pushBudgetLabel: "Anunță-mă despre bugete", pushBudgetDesc: "A doua zi, dacă ai depășit 25%, 50%, 75%, 85% sau 100% din bugetul unei categorii, în aceeași notificare cu rezumatul.", pushLabel: "Notificări pe telefon", pushDesc: "Rezumatul de ieri, scadențele și bugetele, într-o notificare pe zi la ora aleasă. Necesită sincronizarea.", pushIntro: "Pentru a compune notificarea, serverul nostru citește portofelul tău sincronizat. Salvăm și adresa de notificare a acestui dispozitiv, limba, ora, fusul orar și contul ales. O poți dezactiva oricând: înregistrarea este ștearsă. Detalii în Politica de confidențialitate.", pushActivate: "Activează", pushCancel: "Anulează", pushHideLabel: "Ascunde sumele în notificare", pushHideDesc: "Notificarea va spune doar că rezumatul este gata.", pushUnsupported: "Acest browser nu acceptă notificările push.", pushIosInstall: "Pe iPhone, notificările funcționează doar cu aplicația adăugată pe ecranul principal: atinge Partajează → „Adaugă pe ecranul principal”, apoi redeschide Finbar de acolo.", pushNeedSync: "Pentru a primi notificarea este necesară sincronizarea: rezumatul este compus de server pe baza portofelului tău.", pushGoSync: "Mergi la sincronizare", pushDenied: "Ai blocat notificările pentru acest site: reactivează-le din setările browserului sau ale telefonului, apoi revino aici.", pushBrave: "Folosești Brave: pentru a primi notificări, activează „Use Google services for push messaging” în brave://settings/privacy.", pushError: "Nu am reușit să activez notificările. Încearcă din nou mai târziu.", pushActiveNote: (h) => `Vei primi notificările în fiecare zi la ${String(h).padStart(2, "0")}:00.`,
-    duesMenu: "Scadențe și datorii", duesIntro: "Îți amintește plăți și rate. Când plătești, atinge „Plătit”: cheltuiala este înregistrată, iar scadența avansează.", duesEmpty: "Nicio scadență. Scrie în chat „amintește-mi că pe 23 noiembrie trebuie să plătesc 200” sau adaug-o mai jos.", duesCardTitle: "Următoarele scadențe", duesSeeAll: "Vezi toate", duesPaidBtn: "Plătit", duesReceivedBtn: "Încasat", duesToday: "astăzi", duesTomorrow: "mâine", duesNamePh: "ex. Asigurare auto", duesDateLabel: "Scadentă la", duesRepeatNone: "O singură dată", duesWeekly: "În fiecare săptămână", duesMonthly: "În fiecare lună", duesYearly: "În fiecare an", duesCategoryAsk: "Aleg când plătesc", duesInstTotalPh: "Rate în total", duesInstPaidPh: "Deja plătite", duesInstHint: "Opțional, pentru o datorie în rate: câte rate sunt în total și câte ai plătit deja.", duesAddBtn: "Adaugă scadență", duesSaveBtn: "Salvează modificările", duesCancelBtn: "Anulează", duesFormError: "Verifică numele, suma, data și eventualele rate.", duesPickCategory: "În ce categorie înregistrez plata?", duesPayFailed: "Nu am reușit să înregistrez plata: verifică categoria scadenței.", dueHelp: "Nu am înțeles data sau suma. Încearcă așa: „amintește-mi că pe 23 noiembrie trebuie să plătesc 200 pentru asigurare”.", dueListHeader: "Următoarele scadențe:", dueListEmpty: "Nu ai scadențe programate.", duesInDays: (n) => `peste ${n} zile`, duesOverdue: (n) => `scadentă de ${n} ${n === 1 ? "zi" : "zile"}`, duesRateInfo: (k, total, left, amt) => `rata ${k} din ${total} · rămase ${left} · ≈ ${amt}`, dueAdded: (label, when, amount, cur, isIncome, rep) => `Memento creat: ${when} · ${currency(amount, cur)} · ${label}${rep ? ` · ${rep}` : ""}. Când ${isIncome ? "ai încasat" : "ai plătit"}, atinge „${isIncome ? "Încasat" : "Plătit"}” în Dashboard. Pentru a-l modifica sau șterge: Setări → Scadențe și datorii.`, duePaidMsg: (label, amount, cur, bal, nextWhen, cleared, isIncome) => `${isIncome ? "Încasat" : "Plătit"}: ${label} · ${currency(amount, cur)}. Sold: ${currency(bal, cur)}.${cleared ? " A fost ultima rată: datorie achitată." : nextWhen ? ` Următoarea scadență: ${nextWhen}.` : ""}`,
-    needCategory: (label, amt, cur) => `Am înțeles ${label === "Cheltuială" ? "o cheltuială" : "un venit"} de ${currency(amt, cur)}, dar nu categoria. Alege una mai jos:`,
-    balanceAnswer: (name, amt, cur) => `Soldul contului ${name} este ${currency(amt, cur)}.`,
-    categoryBalanceAnswer: (amt, cat, cur) => `Ai ${currency(amt, cur)} în categoria ${cat}.`,
-    spentAnswer: (cat, amt, period, cur) => `Ai cheltuit${cat ? " la " + cat : ""} ${currency(amt, cur)} ${period}.`,
-    earnedAnswer: (cat, amt, period, cur) => `Ai câștigat${cat ? " din " + cat : ""} ${currency(amt, cur)} ${period}.`,
-    periods: { today: "azi", week: "săptămâna aceasta", month: "luna aceasta", lastMonth: "luna trecută", year: "anul acesta", total: "în total" },
-    chooseCategory: "Alege o categorie", splitAll: "Împarte pe toate categoriile", dividedAll: "împărțită pe toate categoriile", cancel: "Anulează",
-    savedTx: (label, amt, cat, cur) => `${label} înregistrată: ${currency(amt, cur)} · ${cat}`,
-    placeholder: "Scrie sau vorbește…", listening: "Te ascult…", thinking: "mă gândesc…",
-    receiptRead: "📷 Bon citit", confirm: "Confirmă",
-    wordTaughtType: (word, typeLabel) => `Am înțeles! De acum voi trata "${word}" ca ${typeLabel.toLowerCase()}.`,
-    wordTaughtCategory: (word, catLabel) => `Am înțeles! De acum voi asocia "${word}" cu categoria ${catLabel}.`,
-    wordTeachUnknown: (meaning) => `Nu am înțeles cu ce să asociez "${meaning}". Încearcă "venit", "cheltuială" sau numele unei categorii existente.`,
-  },
-  ru: {
-    expense: "Расход", income: "Доход",
-    txRegistered: (label, amt, note, cur) => `${label} записан: ${currency(amt, cur)}${note ? " · " + note : ""}`,
-    balanceSet: (amt, cur) => `Готово! Общий баланс установлен на ${currency(amt, cur)}, категории пересчитаны по процентам.`,
-    txCorrected: (label, oldAmt, newAmt, cur, bal) => `Исправлено: ${label.toLowerCase()} было ${currency(oldAmt, cur)}, теперь ${currency(newAmt, cur)}. Баланс: ${currency(bal, cur)}.`,
-    txCorrectFailed: "Не нашёл недавней операции для исправления.",
-    undoBtn: 'Отменить последнюю', undoTitle: 'Отменить последнюю операцию?', undoAsk: (label, amt, cat, cur) => `${label}: ${currency(amt, cur)} · ${cat}. Баланс и категории вернутся к прежним значениям.`,
-    txUndone: (label, amt, cur, bal) => `Отменено: ${label.toLowerCase()} на ${currency(amt, cur)}. Баланс: ${currency(bal, cur)}.`, txUndoFailed: 'Нет операции для отмены.', txUndoNoDetails: 'Эта операция была до последних обновлений, и её нельзя точно отменить.', txUndoBlocked: 'Этот перевод нельзя отменить: в другом счёте после него были другие операции.',
-    archiveFromHere: "Архивировать отсюда и выше", archivedBanner: (n) => `Архивировано сообщений: ${n}`, archivedShow: "Показать", archivedHide: "Скрыть", archivedRestore: "Восстановить все", scrollUpAria: "Выше", scrollDownAria: "Ниже",
-    dailyRecapBanner: (net, bal, cur) => `Вчера: ${net >= 0 ? "+" : ""}${currency(net, cur)} · Баланс: ${currency(bal, cur)} — нажмите для подробностей`,
-    dailyRecapMessage: (net, bal, cur) => `📊 Итоги вчерашнего дня: вы ${net >= 0 ? "заработали" : "потратили"} ${currency(Math.abs(net), cur)} нетто. Текущий баланс: ${currency(bal, cur)}.`,
-    txFailed: "Не удалось записать, попробуйте ещё раз.",
-    txNotUnderstood: "Не понял. Попробуйте указать сумму и категорию, например «потратил 15 на продукты» или «заработал 200».",
-    pushHourLabel: "Время уведомления", pushDuesLabel: "Напоминать о платежах", pushDuesDesc: "За день и в сам день, в одном уведомлении со сводкой.", pushBudgetLabel: "Напоминать о бюджете", pushBudgetDesc: "На следующий день, если вы превысили 25%, 50%, 75%, 85% или 100% бюджета категории, — в том же уведомлении со сводкой.", pushLabel: "Уведомления на телефоне", pushDesc: "Сводка за вчера, платежи и бюджеты — одним уведомлением в день в выбранное время. Требуется синхронизация.", pushIntro: "Чтобы составить уведомление, наш сервер читает ваш синхронизированный кошелёк. Мы также сохраняем адрес уведомлений этого устройства, язык, время, часовой пояс и выбранный счёт. Отключить можно в любой момент: подписка удаляется. Подробности — в Политике конфиденциальности.", pushActivate: "Включить", pushCancel: "Отмена", pushHideLabel: "Скрывать суммы в уведомлении", pushHideDesc: "В уведомлении будет только сообщение, что сводка готова.", pushUnsupported: "Этот браузер не поддерживает push-уведомления.", pushIosInstall: "На iPhone уведомления работают только если приложение добавлено на экран «Домой»: нажмите «Поделиться» → «На экран „Домой“», затем откройте Finbar оттуда.", pushNeedSync: "Для уведомления нужна синхронизация: сводку составляет сервер на основе вашего кошелька.", pushGoSync: "Перейти к синхронизации", pushDenied: "Вы заблокировали уведомления для этого сайта: включите их в настройках браузера или телефона и вернитесь сюда.", pushBrave: "Вы используете Brave: чтобы получать уведомления, включите «Use Google services for push messaging» в brave://settings/privacy.", pushError: "Не удалось включить уведомления. Попробуйте позже.", pushActiveNote: (h) => `Вы будете получать уведомления каждый день в ${String(h).padStart(2, "0")}:00.`,
-    duesMenu: "Платежи и долги", duesIntro: "Напоминает о платежах и взносах. Когда заплатите, нажмите «Оплачено»: расход будет записан, а срок сдвинется.", duesEmpty: "Нет сроков. Напишите в чате «напомни 23 ноября оплатить 200» или добавьте ниже.", duesCardTitle: "Ближайшие платежи", duesSeeAll: "Все", duesPaidBtn: "Оплачено", duesReceivedBtn: "Получено", duesToday: "сегодня", duesTomorrow: "завтра", duesNamePh: "напр. Автострахование", duesDateLabel: "Срок", duesRepeatNone: "Один раз", duesWeekly: "Каждую неделю", duesMonthly: "Каждый месяц", duesYearly: "Каждый год", duesCategoryAsk: "Выберу при оплате", duesInstTotalPh: "Всего платежей", duesInstPaidPh: "Уже оплачено", duesInstHint: "Необязательно, для долга в рассрочку: сколько всего платежей и сколько уже оплачено.", duesAddBtn: "Добавить платёж", duesSaveBtn: "Сохранить", duesCancelBtn: "Отмена", duesFormError: "Проверьте название, сумму, дату и платежи.", duesPickCategory: "В какую категорию записать платёж?", duesPayFailed: "Не удалось записать платёж: проверьте категорию.", dueHelp: "Не удалось распознать дату или сумму. Попробуйте так: «напомни 23 ноября оплатить 200 за страховку».", dueListHeader: "Ближайшие платежи:", dueListEmpty: "Запланированных платежей нет.", duesInDays: (n) => `через ${n} дн.`, duesOverdue: (n) => `просрочено на ${n} дн.`, duesRateInfo: (k, total, left, amt) => `платёж ${k} из ${total} · осталось ${left} · ≈ ${amt}`, dueAdded: (label, when, amount, cur, isIncome, rep) => `Напоминание создано: ${when} · ${currency(amount, cur)} · ${label}${rep ? ` · ${rep}` : ""}. Когда ${isIncome ? "получите" : "оплатите"}, нажмите «${isIncome ? "Получено" : "Оплачено"}» на главном экране. Изменить или удалить: Настройки → Платежи и долги.`, duePaidMsg: (label, amount, cur, bal, nextWhen, cleared, isIncome) => `${isIncome ? "Получено" : "Оплачено"}: ${label} · ${currency(amount, cur)}. Баланс: ${currency(bal, cur)}.${cleared ? " Это был последний платёж: долг погашен." : nextWhen ? ` Следующий срок: ${nextWhen}.` : ""}`,
-    needCategory: (label, amt, cur) => `Я понял ${label === "Расход" ? "расход" : "доход"} на ${currency(amt, cur)}, но не категорию. Выберите ниже:`,
-    balanceAnswer: (name, amt, cur) => `Баланс «${name}»: ${currency(amt, cur)}.`,
-    categoryBalanceAnswer: (amt, cat, cur) => `У вас ${currency(amt, cur)} в категории ${cat}.`,
-    spentAnswer: (cat, amt, period, cur) => `Вы потратили${cat ? " на " + cat : ""} ${currency(amt, cur)} ${period}.`,
-    earnedAnswer: (cat, amt, period, cur) => `Вы заработали${cat ? " с " + cat : ""} ${currency(amt, cur)} ${period}.`,
-    periods: { today: "сегодня", week: "на этой неделе", month: "в этом месяце", lastMonth: "в прошлом месяце", year: "в этом году", total: "всего" },
-    chooseCategory: "Выберите категорию", splitAll: "Разделить по всем категориям", dividedAll: "разделено по всем категориям", cancel: "Отмена",
-    savedTx: (label, amt, cat, cur) => `${label} записан: ${currency(amt, cur)} · ${cat}`,
-    placeholder: "Пишите или говорите…", listening: "Слушаю…", thinking: "думаю…",
-    receiptRead: "📷 Чек прочитан", confirm: "Подтвердить",
-    wordTaughtType: (word, typeLabel) => `明白了！从现在起我会把"${word}"当作${typeLabel}处理。`,
-    wordTaughtCategory: (word, catLabel) => `明白了！从现在起我会把"${word}"关联到"${catLabel}"分类。`,
-    wordTeachUnknown: (meaning) => `我不明白该把"${meaning}"关联到什么。请尝试"收入"、"支出"或一个已有的分类名称。`,
-  },
-  zh: {
-    expense: "支出", income: "收入",
-    txRegistered: (label, amt, note, cur) => `${label}已记录：${currency(amt, cur)}${note ? " · " + note : ""}`,
-    balanceSet: (amt, cur) => `完成！总余额已设置为${currency(amt, cur)}，各分类已按百分比重新计算。`,
-    txCorrected: (label, oldAmt, newAmt, cur, bal) => `已更正：${label}原本是${currency(oldAmt, cur)}，现在是${currency(newAmt, cur)}。余额：${currency(bal, cur)}。`,
-    txCorrectFailed: "没有找到可以更正的最近操作。",
-    undoBtn: '撤销上一笔', undoTitle: '撤销最后一笔操作？', undoAsk: (label, amt, cat, cur) => `${label}：${currency(amt, cur)} · ${cat}。余额和分类将恢复原状。`,
-    txUndone: (label, amt, cur, bal) => `已撤销：${label}${currency(amt, cur)}。余额：${currency(bal, cur)}。`, txUndoFailed: '没有可以撤销的操作。', txUndoNoDetails: '这笔操作早于最近的更新，无法准确撤销。', txUndoBlocked: '无法撤销这笔转账：另一个账户之后又有新的操作。',
-    archiveFromHere: "归档此处及以上", archivedBanner: (n) => `已归档 ${n} 条消息`, archivedShow: "显示", archivedHide: "隐藏", archivedRestore: "全部恢复", scrollUpAria: "向上滚动", scrollDownAria: "向下滚动",
-    dailyRecapBanner: (net, bal, cur) => `昨天：${net >= 0 ? "+" : ""}${currency(net, cur)} · 余额：${currency(bal, cur)} — 点击查看详情`,
-    dailyRecapMessage: (net, bal, cur) => `📊 昨日总结：你${net >= 0 ? "净收入" : "净支出"}了${currency(Math.abs(net), cur)}。当前余额为${currency(bal, cur)}。`,
-    txFailed: "记录失败，请重试。",
-    txNotUnderstood: "我没听懂。请试着写上金额和分类，例如“花了15买食物”或“赚了200”。",
-    pushHourLabel: "通知时间", pushDuesLabel: "提醒我到期事项", pushDuesDesc: "到期前一天和当天，与总结合并为一条通知。", pushBudgetLabel: "提醒我预算情况", pushBudgetDesc: "次日如果某分类的预算用到 25%、50%、75%、85% 或 100%，会与总结合并为一条通知。", pushLabel: "手机通知", pushDesc: "昨日总结、到期事项和预算，每天一条通知，在你选择的时间发送。需要同步。", pushIntro: "为了生成通知，我们的服务器会读取你已同步的钱包。我们还会保存此设备的通知地址、语言、时间、时区和所选账户。你可以随时关闭：订阅信息会被删除。详情见隐私政策。", pushActivate: "开启", pushCancel: "取消", pushHideLabel: "在通知中隐藏金额", pushHideDesc: "通知只会提示总结已准备好。", pushUnsupported: "此浏览器不支持推送通知。", pushIosInstall: "在 iPhone 上，只有将应用添加到主屏幕后通知才可用：点按“分享”→“添加到主屏幕”，然后从主屏幕重新打开 Finbar。", pushNeedSync: "接收通知需要开启同步：总结由服务器根据你的钱包生成。", pushGoSync: "前往同步", pushDenied: "你已阻止此网站的通知：请在浏览器或手机设置中重新开启，然后回到这里。", pushBrave: "你正在使用 Brave：要接收通知，请在 brave://settings/privacy 中开启“Use Google services for push messaging”。", pushError: "无法开启通知，请稍后再试。", pushActiveNote: (h) => `你每天 ${String(h).padStart(2, "0")}:00 会收到通知。`,
-    duesMenu: "到期与债务", duesIntro: "提醒你付款和分期。付款后点按“已付”：支出会被记录，到期日顺延。", duesEmpty: "暂无到期事项。在聊天中输入“提醒我11月23日付200元”，或在下方添加。", duesCardTitle: "近期到期", duesSeeAll: "查看全部", duesPaidBtn: "已付", duesReceivedBtn: "已收", duesToday: "今天", duesTomorrow: "明天", duesNamePh: "例如 车险", duesDateLabel: "到期日", duesRepeatNone: "仅一次", duesWeekly: "每周", duesMonthly: "每月", duesYearly: "每年", duesCategoryAsk: "付款时选择", duesInstTotalPh: "总期数", duesInstPaidPh: "已付期数", duesInstHint: "可选，用于分期债务：一共几期，已经付了几期。", duesAddBtn: "添加到期事项", duesSaveBtn: "保存修改", duesCancelBtn: "取消", duesFormError: "请检查名称、金额、日期和分期设置。", duesPickCategory: "把这笔付款记入哪个分类？", duesPayFailed: "无法记录付款：请检查该事项的分类。", dueHelp: "没能识别日期或金额。可以这样写：“提醒我11月23日付200元保险费”。", dueListHeader: "近期到期：", dueListEmpty: "没有即将到期的事项。", duesInDays: (n) => `${n}天后`, duesOverdue: (n) => `已逾期${n}天`, duesRateInfo: (k, total, left, amt) => `第${k}期，共${total}期 · 剩余${left}期 · 约${amt}`, dueAdded: (label, when, amount, cur, isIncome, rep) => `提醒已创建：${when} · ${currency(amount, cur)} · ${label}${rep ? ` · ${rep}` : ""}。${isIncome ? "收到后" : "付款后"}，请在首页点按“${isIncome ? "已收" : "已付"}”。要修改或删除：设置 → 到期与债务。`, duePaidMsg: (label, amount, cur, bal, nextWhen, cleared, isIncome) => `${isIncome ? "已收" : "已付"}：${label} · ${currency(amount, cur)}。余额：${currency(bal, cur)}。${cleared ? "这是最后一期：债务已还清。" : nextWhen ? `下次到期：${nextWhen}。` : ""}`,
-    needCategory: (label, amt, cur) => `我识别到一笔${label === "支出" ? "支出" : "收入"} ${currency(amt, cur)}，但不知道分类。请选择：`,
-    balanceAnswer: (name, amt, cur) => `${name}的余额是 ${currency(amt, cur)}。`,
-    categoryBalanceAnswer: (amt, cat, cur) => `你在"${cat}"分类中有 ${currency(amt, cur)}。`,
-    spentAnswer: (cat, amt, period, cur) => `你${period}${cat ? "在" + cat : ""}花了 ${currency(amt, cur)}。`,
-    earnedAnswer: (cat, amt, period, cur) => `你${period}${cat ? "从" + cat : ""}赚了 ${currency(amt, cur)}。`,
-    periods: { today: "今天", week: "这周", month: "这个月", lastMonth: "上个月", year: "今年", total: "总共" },
-    chooseCategory: "选择一个分类", splitAll: "平均分配到所有分类", dividedAll: "已分配到所有分类", cancel: "取消",
-    savedTx: (label, amt, cat, cur) => `${label}已记录：${currency(amt, cur)} · ${cat}`,
-    placeholder: "输入或说话…", listening: "正在聆听…", thinking: "思考中…",
-    receiptRead: "📷 已读取小票", confirm: "确认",
-  },
-};
-
-// ---- traduzioni per tutta l'interfaccia fissa (tab, pulsanti, etichette, modali) ----
-const UI = {
-  it: {
-    tabDashboard: "Dashboard", tabChat: "Chat", tabHistory: "Storico",
-    totalBalance: "Saldo totale", byCategory: "Distribuzione per categoria", recentTx: "Ultime transazioni",
-    btnEntry: "Voce", btnTransfer: "Trasferisci",
-    chatEmpty1: "Prova:", chatEmptyExample: '"ho speso 15 euro in cibo"', chatEmpty2: "o scatta una foto a uno scontrino 📷",
-    chatEmptySetBalance: "Per cambiare il saldo totale:", chatEmptySetBalanceExample: '"modifica saldo a 500"',
-    historyEmpty: "Nessuna transazione ancora.",
-    yourAccounts: "I tuoi conti", newAccountBtn: "Nuovo conto",
-    newAccountTitle: "Nuovo conto", restoreTitle: "Recupera i tuoi dati",
-    accountName: "Nome conto", accountNamePh: "es. Personale", initialBalance: "Saldo iniziale", currencyLabel: "Valuta", createAccountBtn: "Crea conto",
-    haveCode: "Hai già un codice di sincronizzazione?", recoverData: "Recupera i tuoi dati",
-    restoreDesc: "Inserisci il codice che ti eri segnato da un altro dispositivo (es.", restoreBtn: "Recupera i miei dati", restoringBtn: "Recupero…",
-    orCreateNew: "Oppure", createNewAccount: "crea un conto nuovo",
-    transferTitle: "Trasferisci tra conti", from: "Da", to: "A", amount: "Importo", transferBtn: "Trasferisci",
-    newEntryTitle: "Nuova voce", category: "Categoria", note: "Nota (opzionale)", notePh: "es. supermercato", save: "Salva", date: "Data",
-    settingsTitle: "Impostazioni",
-    syncCodeTitle: "Codice di sincronizzazione",
-    syncCodeDesc: "Usa questo codice su un altro dispositivo per ritrovare gli stessi dati. Conservalo come una password: chi lo conosce può leggere e modificare questo portafoglio.",
-    syncedLabel: "Sincronizzato su Supabase", syncingLabel: "Sincronizzazione…", syncErrorLabel: "Sincronizzazione non riuscita (dati salvi comunque in locale)", syncIdleLabel: "In attesa della prima sincronizzazione",
-    copyFallback: 'Se il tasto non copia, tocca il campo, tieni premuto e scegli "Copia" dal menu del telefono.',
-    haveCodeOtherDevice: "Hai già un codice da un altro dispositivo? Inseriscilo qui per recuperare i tuoi dati (sostituisce quelli locali).",
-    recoverBtn: "Recupera",
-    languageTitle: "Lingua", themeTitle: "Tema colore", currencyTitle: "Valuta del conto",
-    textSizeTitle: "Dimensione testo", textSizeDesc: "Ingrandisce solo il testo dell'app, lasciando invariati layout e icone.",
-    monthlyTrend: "Andamento mensile", vsLastMonth: "vs mese scorso", netMonthly: "Netto mensile", threshold20: "Soglia +20%",
-    expandYearly: "Vedi andamento annuale", growthDotLegend: "Crescita di almeno il 20% vs mese precedente",
-    exportHistory: "Esporta storico", exportChooseFormat: "In che formato vuoi esportare lo storico?", exportedOn: "Esportato il",
-    notificationsTitle: "Notifiche", notificationsRecapLabel: "Riepilogo giornaliero", notificationsRecapDesc: "Un breve avviso in Dashboard quando riapri l'app, con quanto speso/guadagnato il giorno prima. Tocca il messaggio per leggerlo per esteso in Chat.", notifOn: "Attivo", notifOff: "Disattivato", notifMinHourLabel: "Non mostrare prima delle", notificationsTipLabel: "Consiglio del giorno", notificationsTipDesc: "Un piccolo consiglio sulla gestione dei soldi (o su come usare Finbar) che appare in Chat una volta al giorno.", csvDate: "Data", csvType: "Tipo", csvCategory: "Categoria", csvAmount: "Importo", csvCurrency: "Valuta", csvNote: "Nota",
-    categoriesTitle: "Categorie", total: "Totale", learnedWords: "Parole imparate", customWords: "Parole personalizzate",
-    obNext: "Avanti", obSkip: "Salta", obStart: "Inizia",
-    deleteConfirmTitle: "Eliminare questo conto?",     deleteConfirmWarning: "ATTENZIONE: eliminando questo conto verranno cancellati anche i dati salvati sul cloud collegati al tuo codice di sincronizzazione. Se è l'unico conto, il codice smetterà di funzionare per recuperare dati su altri dispositivi. L'operazione non si può annullare.",    deleteConfirmCancel: "Annulla", deleteConfirmBtn: "Elimina definitivamente",
-    updateAvailable: "Nuova versione disponibile", updateBtn: "Aggiorna ora",
-    saveCategoriesBtn: "Salva categorie", catErrorPrefix: "Impossibile completare l'operazione: le percentuali sommano al", catErrorSuffix: "%. Devono sommare esattamente al 100%.",
-    cmTitle: "Copia e condividi le categorie", cmDesc: "Riusa le stesse categorie e percentuali in un altro conto o con un'altra persona. Si copiano solo nomi, percentuali e colori: mai saldi né transazioni.", cmCopyBtn: "Copia da un altro conto", cmShareBtn: "Condividi un modello", cmImportBtn: "Importa un modello", cmCopyTitle: "Copia da un altro conto", cmCopyPick: "Scegli il conto da cui copiare le categorie per «{name}».", cmNoOther: "Hai un solo conto. Crea un secondo conto per poter copiare le categorie dall'uno all'altro.", cmCount: "Categorie: {n}", cmShareTitle: "Condividi un modello", cmShareDesc: "Manda questo link (o il codice) a chi vuoi: vedrà un'anteprima e deciderà se applicarlo. Contiene solo nomi, percentuali e colori delle categorie di «{name}».", cmShareSystem: "Condividi…", cmCopyLink: "Copia il link", cmCopyCode: "Copia il codice", cmCopied: "Copiato ✓", cmCopyFail: "Non sono riuscito a copiare: tieni premuto sul testo e scegli «Copia».", cmShareMsg: "Il mio modello di categorie per Finbar:", cmImportTitle: "Importa un modello", cmImportDesc: "Incolla qui il codice o il link che hai ricevuto.", cmImportPh: "Codice o link", cmContinue: "Continua", cmBad: "Codice non valido. Controlla di averlo copiato per intero.", cmConfirmTitle: "Applicare queste categorie?", cmConfirmTo: "Conto di destinazione", cmWarnReplace: "ATTENZIONE: le categorie attuali del conto verranno sostituite e i saldi di categoria ricalcolati con le nuove percentuali. Il saldo totale non cambia.", cmWarnLearned: "ATTENZIONE: nel conto le parole imparate ({n}) verranno azzerate e dovranno essere reimparate.", cmWarnRecurring: "Entrate/uscite automatiche con una categoria che non esiste nel nuovo elenco: {n}. Passeranno a «tutte le categorie».", cmWarnDues: "Scadenze con una categoria che non esiste nel nuovo elenco: {n}. La categoria si sceglierà al momento del pagamento.", cmWarnUndo: "Le operazioni già registrate restano nello storico, ma non potranno più essere annullate.", cmApply: "Applica", cmCancel: "Annulla",
-    bdMenu: "Budget", bdIntro: "Scegli quanto vuoi spendere al massimo in ogni categoria durante un periodo. Puoi sempre spendere di più: ti avviso al 25%, 50%, 75%, 85% e 100% del budget. Lascia vuota una categoria se non vuoi un budget.", bdPeriodTitle: "Periodo", bdPeriodMonth: "Mese", bdPeriodWeek: "Settimana", bdPeriodCustom: "Personalizzato", bdMonthStart: "Il periodo inizia il giorno", bdWeekNote: "La settimana va da lunedì a domenica.", bdEvery: "Ogni", bdUnitDays: "giorni", bdUnitWeeks: "settimane", bdFrom: "a partire dal", bdCurrent: "Periodo attuale: {from} – {to}", bdColCat: "Categoria", bdColBudget: "Budget", bdColSpent: "Speso", bdColDiff: "Differenza", bdMax: "max {n}", bdOver: "Oltre il massimo consentito", bdNoFunds: "Nessun fondo disponibile in questa categoria", bdTotal: "Totale", bdMaxHint: "Il massimo per ogni categoria è il {p}% dei soldi disponibili nel periodo (saldo della categoria + quanto hai già speso).", bdSave: "Salva budget", bdSaved: "Budget salvato ✓", bdSaveErr: "Alcuni budget superano il massimo consentito: correggili per salvare.", bdCardTitle: "Budget", bdAlertTitle: "{cat}: {p}% del budget", bdAlertTitleFull: "{cat}: budget raggiunto", bdAlertBody: "Hai speso {spent} su {budget}. Ti restano {left}.", bdAlertBodyZero: "Hai speso {spent} su {budget}. Non ti resta più nulla.", bdAlertBodyOver: "Hai speso {spent} su {budget}: sei oltre di {over}.", bdAlertClampTitle: "{cat}: budget ridotto", bdAlertClamp: "Nuovo periodo: il budget è sceso da {old} a {new}, perché il massimo è il {p}% dei soldi disponibili in questa categoria.",
-    tutMenu: "Tutorial", tutDesc: "Rivedi la visita guidata di Finbar: ti mostra saldo, categorie, codice di sincronizzazione, chat e storico. Puoi tornare indietro con la freccetta o saltarla in qualsiasi momento.", tutReplay: "Rivedi il tutorial", obBack: "Indietro",
-    lkMenu: "Password del conto", lkIntro: "Proteggi questo conto con una password: finché non la scrivi, nessun dato del conto è visibile. Vale solo per questo conto.", lkNote: "È un blocco nell'app: protegge da chi usa il tuo telefono, non è una cifratura. Le notifiche sul telefono mostrano i dati del conto anche se è bloccato: se non vuoi, attiva «Nascondi gli importi» nelle Notifiche.", lkRules: "Da 4 a 6 caratteri, solo lettere e numeri (maiuscole e minuscole contano).", lkNew: "Nuova password", lkRepeat: "Ripeti la password", lkCurrent: "Password attuale", lkSet: "Imposta password", lkChange: "Cambia password", lkRemove: "Rimuovi password", lkLockNow: "Blocca ora", lkCancel: "Annulla", lkOn: "Questo conto è protetto da password.", lkErrFormat: "La password deve avere da 4 a 6 caratteri: solo lettere e numeri.", lkErrMismatch: "Le due password non coincidono.", lkErrWrong: "Password errata.", lkErrWait: "Troppi tentativi. Riprova tra {n} secondi.", lkRecTitle: "Codice di recupero", lkRecDesc: "Scrivilo e conservalo in un posto sicuro: se dimentichi la password è l'unico modo per togliere il blocco. Non verrà mostrato di nuovo. La password si attiva solo dopo che confermi di averlo salvato.", lkRecCopy: "Copia il codice", lkRecCopied: "Copiato ✓", lkRecSaved: "Ho salvato il codice di recupero in un posto sicuro", lkRecDone: "Attiva la password", lkUnlock: "Sblocca", lkLockedDesc: "Scrivi la password per vedere i dati di questo conto.", lkForgot: "Password dimenticata?", lkRecDescInput: "Scrivi il codice di recupero che avevi salvato: toglierà il blocco da questo conto.", lkRecUse: "Rimuovi il blocco", lkRecWrong: "Codice di recupero errato.", lkBackToPwd: "Torna alla password", lkOtherAcc: "Usa un altro conto", lkShow: "Mostra", lkHide: "Nascondi", lkRemoved: "Password rimossa.", lkSavedMsg: "Password impostata ✓", lkChanged: "Password cambiata ✓", lkPassword: "Password",
-    legalUpdatedNote: "Abbiamo aggiornato la Privacy Policy e i Termini di Servizio. Leggili e accetta per continuare a usare Finbar.",
-    curGroupMain: "Valute principali", curGroupAll: "Altre valute (A–Z)", curSearch: "Cerca una valuta (nome, paese o codice)…", curNone: "Nessuna valuta trovata.",
-    recurringMenuShort: "Entrate/uscite automatiche", settingsMenuHint: "Tocca una sezione per aprirla",
-    currencyConverting: "Conversione in corso, un attimo…", currencyConvertError: "Impossibile convertire: serve una connessione internet, oppure il cambio per questa valuta non è al momento disponibile.",
-    legalMenuLabel: "Privacy e Termini", legalTabPrivacy: "Privacy", legalTabTerms: "Termini", legalCheckboxLabel: "Ho letto e accetto la Privacy Policy e i Termini di Utilizzo", legalContinueBtn: "Continua", legalCourtesyNote: "Traduzione di cortesia — fa fede la versione in italiano.",
-    newCategoryPh: "Nuova categoria…",
-    recurringTitle: "Entrate e uscite automatiche · stipendi, pagette, abbonamenti…", recurringEmpty: "Nessuna voce ricorrente impostata.",
-    weekly: "Ogni settimana", monthly: "Ogni mese", yearly: "Ogni anno", lastRun: "ultima", notActiveYet: "non ancora attiva",
-    expenseType: "Uscita", incomeType: "Entrata", kindSub: "Abbonamento", kindTicket: "Biglietto / viaggio (es. treno, bus giornaliero)", kindOther: "Altro",
-    recurringNamePh: "es. Abbonamento Claude Pro, Netflix…", recurringNamePhIncome: "es. Stipendio, Pagetta",
-    amountPh: "Importo", freqWeekly: "Settimanale", freqMonthly: "Mensile", freqYearly: "Annuale",
-    allCategoriesSplit: "Tutte (dividi per %)", addRecurringBtn: "+ Aggiungi voce automatica",
-    deleteAccount: "Elimina questo conto",
-    scanning: "Scansiono lo scontrino…", errSave: "Non sono riuscito a salvare i dati.", errAI: "Non sono riuscito a contattare l'AI.",
-  },
-  en: {
-    tabDashboard: "Dashboard", tabChat: "Chat", tabHistory: "History",
-    totalBalance: "Total balance", byCategory: "Breakdown by category", recentTx: "Recent transactions",
-    btnEntry: "Entry", btnTransfer: "Transfer",
-    chatEmpty1: "Try:", chatEmptyExample: '"I spent $15 on food"', chatEmpty2: "or snap a photo of a receipt 📷",
-    chatEmptySetBalance: "To change the total balance:", chatEmptySetBalanceExample: '"set balance to 500"',
-    historyEmpty: "No transactions yet.",
-    yourAccounts: "Your accounts", newAccountBtn: "New account",
-    newAccountTitle: "New account", restoreTitle: "Recover your data",
-    accountName: "Account name", accountNamePh: "e.g. Personal", initialBalance: "Initial balance", currencyLabel: "Currency", createAccountBtn: "Create account",
-    haveCode: "Already have a sync code?", recoverData: "Recover your data",
-    restoreDesc: "Enter the code you saved from another device (e.g.", restoreBtn: "Recover my data", restoringBtn: "Recovering…",
-    orCreateNew: "Or", createNewAccount: "create a new account",
-    transferTitle: "Transfer between accounts", from: "From", to: "To", amount: "Amount", transferBtn: "Transfer",
-    newEntryTitle: "New entry", category: "Category", note: "Note (optional)", notePh: "e.g. supermarket", save: "Save", date: "Date",
-    settingsTitle: "Settings",
-    syncCodeTitle: "Sync code",
-    syncCodeDesc: "Use this code on another device to find the same data. Keep it like a password: whoever knows it can read and edit this wallet.",
-    syncedLabel: "Synced with Supabase", syncingLabel: "Syncing…", syncErrorLabel: "Sync failed (data is still saved locally)", syncIdleLabel: "Waiting for first sync",
-    copyFallback: 'If the button doesn\'t copy, tap the field, hold, and choose "Copy" from your phone\'s menu.',
-    haveCodeOtherDevice: "Already have a code from another device? Enter it here to recover your data (replaces local data).",
-    recoverBtn: "Recover",
-    languageTitle: "Language", themeTitle: "Color theme", currencyTitle: "Account currency",
-    textSizeTitle: "Text size", textSizeDesc: "Enlarges only the app's text, leaving layout and icons unchanged.",
-    monthlyTrend: "Monthly trend", vsLastMonth: "vs last month", netMonthly: "Monthly net", threshold20: "+20% threshold",
-    expandYearly: "View yearly trend", growthDotLegend: "Grew by 20% or more vs previous month",
-    exportHistory: "Export history", exportChooseFormat: "Which format do you want to export the history in?", exportedOn: "Exported on",
-    notificationsTitle: "Notifications", notificationsRecapLabel: "Daily recap", notificationsRecapDesc: "A short banner on the Dashboard when you reopen the app, showing what you spent/earned the day before. Tap it to read the full message in Chat.", notifOn: "On", notifOff: "Off", notifMinHourLabel: "Don't show before", notificationsTipLabel: "Tip of the day", notificationsTipDesc: "A short money-management tip (or a Finbar how-to) that appears in Chat once a day.", csvDate: "Date", csvType: "Type", csvCategory: "Category", csvAmount: "Amount", csvCurrency: "Currency", csvNote: "Note",
-    categoriesTitle: "Categories", total: "Total", learnedWords: "Learned words", customWords: "Custom words",
-    obNext: "Next", obSkip: "Skip", obStart: "Get started",
-    deleteConfirmTitle: "Delete this account?",     deleteConfirmWarning: "WARNING: deleting this account will also erase the cloud data linked to your sync code. If it's your only account, the code will stop working to recover data on other devices. This cannot be undone.",    deleteConfirmCancel: "Cancel", deleteConfirmBtn: "Delete permanently",
-    updateAvailable: "New version available", updateBtn: "Update now",
-    saveCategoriesBtn: "Save categories", catErrorPrefix: "Can't complete this: the percentages add up to", catErrorSuffix: "%. They must add up to exactly 100%.",
-    cmTitle: "Copy and share categories", cmDesc: "Reuse the same categories and percentages in another account or with someone else. Only names, percentages and colors are copied: never balances or transactions.", cmCopyBtn: "Copy from another account", cmShareBtn: "Share a template", cmImportBtn: "Import a template", cmCopyTitle: "Copy from another account", cmCopyPick: "Choose the account to copy categories from, for “{name}”.", cmNoOther: "You only have one account. Create a second account to copy categories between them.", cmCount: "Categories: {n}", cmShareTitle: "Share a template", cmShareDesc: "Send this link (or the code) to anyone: they'll see a preview and decide whether to apply it. It only contains the names, percentages and colors of the categories of “{name}”.", cmShareSystem: "Share…", cmCopyLink: "Copy link", cmCopyCode: "Copy code", cmCopied: "Copied ✓", cmCopyFail: "Couldn't copy automatically: press and hold the text and choose “Copy”.", cmShareMsg: "My category template for Finbar:", cmImportTitle: "Import a template", cmImportDesc: "Paste the code or link you received.", cmImportPh: "Code or link", cmContinue: "Continue", cmBad: "Invalid code. Make sure you copied all of it.", cmConfirmTitle: "Apply these categories?", cmConfirmTo: "Destination account", cmWarnReplace: "WARNING: this account's current categories will be replaced and the category balances recalculated with the new percentages. The total balance doesn't change.", cmWarnLearned: "WARNING: this account's learned words ({n}) will be reset and will have to be learned again.", cmWarnRecurring: "Automatic income/expense rules with a category that isn't in the new list: {n}. They'll switch to “all categories”.", cmWarnDues: "Due dates with a category that isn't in the new list: {n}. You'll choose the category when you pay.", cmWarnUndo: "Transactions already recorded stay in the history, but can no longer be undone.", cmApply: "Apply", cmCancel: "Cancel",
-    bdMenu: "Budget", bdIntro: "Choose the most you want to spend in each category during a period. You can always spend more: I'll let you know at 25%, 50%, 75%, 85% and 100% of the budget. Leave a category empty if you don't want a budget for it.", bdPeriodTitle: "Period", bdPeriodMonth: "Month", bdPeriodWeek: "Week", bdPeriodCustom: "Custom", bdMonthStart: "The period starts on day", bdWeekNote: "The week runs from Monday to Sunday.", bdEvery: "Every", bdUnitDays: "days", bdUnitWeeks: "weeks", bdFrom: "starting on", bdCurrent: "Current period: {from} – {to}", bdColCat: "Category", bdColBudget: "Budget", bdColSpent: "Spent", bdColDiff: "Difference", bdMax: "max {n}", bdOver: "Above the maximum allowed", bdNoFunds: "No funds available in this category", bdTotal: "Total", bdMaxHint: "The maximum for each category is {p}% of the money available in the period (the category's balance + what you've already spent).", bdSave: "Save budget", bdSaved: "Budget saved ✓", bdSaveErr: "Some budgets exceed the maximum allowed: fix them to save.", bdCardTitle: "Budget", bdAlertTitle: "{cat}: {p}% of the budget", bdAlertTitleFull: "{cat}: budget reached", bdAlertBody: "You've spent {spent} of {budget}. {left} left.", bdAlertBodyZero: "You've spent {spent} of {budget}. Nothing left.", bdAlertBodyOver: "You've spent {spent} of {budget}: {over} over.", bdAlertClampTitle: "{cat}: budget reduced", bdAlertClamp: "New period: the budget went from {old} to {new}, because the maximum is {p}% of the money available in this category.",
-    tutMenu: "Tutorial", tutDesc: "Take the guided tour of Finbar again: it shows your balance, categories, sync code, chat and history. You can go back with the little arrow or skip it at any time.", tutReplay: "Replay the tutorial", obBack: "Back",
-    lkMenu: "Account password", lkIntro: "Protect this account with a password: until you enter it, none of the account's data is visible. It applies to this account only.", lkNote: "This is a lock inside the app: it protects against anyone using your phone, it is not encryption. Phone notifications show the account's data even when it is locked: if you don't want that, turn on “Hide amounts” in Notifications.", lkRules: "4 to 6 characters, letters and numbers only (upper and lower case count).", lkNew: "New password", lkRepeat: "Repeat the password", lkCurrent: "Current password", lkSet: "Set password", lkChange: "Change password", lkRemove: "Remove password", lkLockNow: "Lock now", lkCancel: "Cancel", lkOn: "This account is protected by a password.", lkErrFormat: "The password must be 4 to 6 characters: letters and numbers only.", lkErrMismatch: "The two passwords don't match.", lkErrWrong: "Wrong password.", lkErrWait: "Too many attempts. Try again in {n} seconds.", lkRecTitle: "Recovery code", lkRecDesc: "Write it down and keep it somewhere safe: if you forget the password it's the only way to remove the lock. It won't be shown again. The password only turns on after you confirm you've saved it.", lkRecCopy: "Copy the code", lkRecCopied: "Copied ✓", lkRecSaved: "I've saved the recovery code somewhere safe", lkRecDone: "Turn on the password", lkUnlock: "Unlock", lkLockedDesc: "Enter the password to see this account's data.", lkForgot: "Forgot the password?", lkRecDescInput: "Enter the recovery code you saved: it will remove the lock from this account.", lkRecUse: "Remove the lock", lkRecWrong: "Wrong recovery code.", lkBackToPwd: "Back to the password", lkOtherAcc: "Use another account", lkShow: "Show", lkHide: "Hide", lkRemoved: "Password removed.", lkSavedMsg: "Password set ✓", lkChanged: "Password changed ✓", lkPassword: "Password",
-    legalUpdatedNote: "We've updated the Privacy Policy and the Terms of Service. Please read them and accept to keep using Finbar.",
-    curGroupMain: "Main currencies", curGroupAll: "Other currencies (A–Z)", curSearch: "Search a currency (name, country or code)…", curNone: "No currency found.",
-    recurringMenuShort: "Automatic income & expenses", settingsMenuHint: "Tap a section to open it",
-    currencyConverting: "Converting, one moment…", currencyConvertError: "Couldn't convert: you need an internet connection, or the rate for this currency isn't available right now.",
-    legalMenuLabel: "Privacy & Terms", legalTabPrivacy: "Privacy", legalTabTerms: "Terms", legalCheckboxLabel: "I have read and accept the Privacy Policy and Terms of Use", legalContinueBtn: "Continue", legalCourtesyNote: "Courtesy translation — the Italian version is authoritative.",
-    newCategoryPh: "New category…",
-    recurringTitle: "Automatic income & expenses · salary, allowance, subscriptions…", recurringEmpty: "No recurring entries set.",
-    weekly: "Every week", monthly: "Every month", yearly: "Every year", lastRun: "last", notActiveYet: "not active yet",
-    expenseType: "Expense", incomeType: "Income", kindSub: "Subscription", kindTicket: "Ticket / travel (e.g. train, daily bus)", kindOther: "Other",
-    recurringNamePh: "e.g. Claude Pro subscription, Netflix…", recurringNamePhIncome: "e.g. Salary, Allowance",
-    amountPh: "Amount", freqWeekly: "Weekly", freqMonthly: "Monthly", freqYearly: "Yearly",
-    allCategoriesSplit: "All (split by %)", addRecurringBtn: "+ Add automatic entry",
-    deleteAccount: "Delete this account",
-    scanning: "Scanning receipt…", errSave: "I couldn't save the data.", errAI: "I couldn't reach the AI.",
-  },
-  ro: {
-    tabDashboard: "Panou", tabChat: "Chat", tabHistory: "Istoric",
-    totalBalance: "Sold total", byCategory: "Distribuție pe categorii", recentTx: "Tranzacții recente",
-    btnEntry: "Adaugă", btnTransfer: "Transferă",
-    chatEmpty1: "Încearcă:", chatEmptyExample: '"am cheltuit 15 lei pe mâncare"', chatEmpty2: "sau fă o poză unui bon 📷",
-    chatEmptySetBalance: "Pentru a schimba soldul total:", chatEmptySetBalanceExample: '"modifică soldul la 500"',
-    historyEmpty: "Nicio tranzacție încă.",
-    yourAccounts: "Conturile tale", newAccountBtn: "Cont nou",
-    newAccountTitle: "Cont nou", restoreTitle: "Recuperează-ți datele",
-    accountName: "Numele contului", accountNamePh: "ex. Personal", initialBalance: "Sold inițial", currencyLabel: "Monedă", createAccountBtn: "Creează cont",
-    haveCode: "Ai deja un cod de sincronizare?", recoverData: "Recuperează-ți datele",
-    restoreDesc: "Introdu codul notat de pe alt dispozitiv (ex.", restoreBtn: "Recuperează datele", restoringBtn: "Se recuperează…",
-    orCreateNew: "Sau", createNewAccount: "creează un cont nou",
-    transferTitle: "Transferă între conturi", from: "Din", to: "În", amount: "Sumă", transferBtn: "Transferă",
-    newEntryTitle: "Înregistrare nouă", category: "Categorie", note: "Notă (opțional)", notePh: "ex. supermarket", save: "Salvează", date: "Dată",
-    settingsTitle: "Setări",
-    syncCodeTitle: "Cod de sincronizare",
-    syncCodeDesc: "Folosește acest cod pe alt dispozitiv pentru a regăsi aceleași date. Păstrează-l ca pe o parolă: oricine îl știe poate citi și modifica acest portofel.",
-    syncedLabel: "Sincronizat cu Supabase", syncingLabel: "Se sincronizează…", syncErrorLabel: "Sincronizare eșuată (datele rămân salvate local)", syncIdleLabel: "În așteptarea primei sincronizări",
-    copyFallback: 'Dacă butonul nu copiază, atinge câmpul, ține apăsat și alege "Copiază" din meniul telefonului.',
-    haveCodeOtherDevice: "Ai deja un cod de pe alt dispozitiv? Introdu-l aici pentru a-ți recupera datele (înlocuiește datele locale).",
-    recoverBtn: "Recuperează",
-    languageTitle: "Limbă", themeTitle: "Temă de culoare", currencyTitle: "Moneda contului",
-    textSizeTitle: "Dimensiunea textului", textSizeDesc: "Mărește doar textul aplicației, fără să schimbe aspectul sau pictogramele.",
-    monthlyTrend: "Evoluție lunară", vsLastMonth: "față de luna trecută", netMonthly: "Net lunar", threshold20: "Prag +20%",
-    expandYearly: "Vezi evoluția anuală", growthDotLegend: "Creștere de cel puțin 20% față de luna precedentă",
-    exportHistory: "Exportă istoricul", exportChooseFormat: "În ce format vrei să exporți istoricul?", exportedOn: "Exportat pe",
-    notificationsTitle: "Notificări", notificationsRecapLabel: "Rezumat zilnic", notificationsRecapDesc: "Un mic banner pe Dashboard când redeschizi aplicația, cu ce ai cheltuit/câștigat ziua precedentă. Atinge-l pentru a citi mesajul complet în Chat.", notifOn: "Activ", notifOff: "Dezactivat", notifMinHourLabel: "Nu afișa înainte de", notificationsTipLabel: "Sfatul zilei", notificationsTipDesc: "Un mic sfat despre gestionarea banilor (sau despre cum să folosești Finbar) care apare în Chat o dată pe zi.", csvDate: "Data", csvType: "Tip", csvCategory: "Categorie", csvAmount: "Sumă", csvCurrency: "Monedă", csvNote: "Notă",
-    categoriesTitle: "Categorii", total: "Total", learnedWords: "Cuvinte învățate", customWords: "Cuvinte personalizate",
-    obNext: "Înainte", obSkip: "Sari peste", obStart: "Începe",
-    deleteConfirmTitle: "Ștergi acest cont?",     deleteConfirmWarning: "ATENȚIE: ștergând acest cont vor fi șterse și datele din cloud asociate codului tău de sincronizare. Dacă este singurul cont, codul nu va mai putea recupera date pe alte dispozitive. Operația nu poate fi anulată.",    deleteConfirmCancel: "Anulează", deleteConfirmBtn: "Șterge definitiv",
-    updateAvailable: "Versiune nouă disponibilă", updateBtn: "Actualizează acum",
-    saveCategoriesBtn: "Salvează categoriile", catErrorPrefix: "Operațiune imposibilă: procentele însumează", catErrorSuffix: "%. Trebuie să însumeze exact 100%.",
-    cmTitle: "Copiază și partajează categoriile", cmDesc: "Folosește aceleași categorii și procente într-un alt cont sau cu o altă persoană. Se copiază doar numele, procentele și culorile: niciodată solduri sau tranzacții.", cmCopyBtn: "Copiază de la alt cont", cmShareBtn: "Partajează un model", cmImportBtn: "Importă un model", cmCopyTitle: "Copiază de la alt cont", cmCopyPick: "Alege contul din care copiezi categoriile pentru „{name}”.", cmNoOther: "Ai un singur cont. Creează un al doilea cont ca să poți copia categoriile de la unul la altul.", cmCount: "Categorii: {n}", cmShareTitle: "Partajează un model", cmShareDesc: "Trimite acest link (sau codul) cui vrei: va vedea o previzualizare și va decide dacă îl aplică. Conține doar numele, procentele și culorile categoriilor din „{name}”.", cmShareSystem: "Partajează…", cmCopyLink: "Copiază linkul", cmCopyCode: "Copiază codul", cmCopied: "Copiat ✓", cmCopyFail: "Nu am reușit să copiez: ține apăsat pe text și alege „Copiază”.", cmShareMsg: "Modelul meu de categorii pentru Finbar:", cmImportTitle: "Importă un model", cmImportDesc: "Lipește aici codul sau linkul primit.", cmImportPh: "Cod sau link", cmContinue: "Continuă", cmBad: "Cod invalid. Verifică să-l fi copiat în întregime.", cmConfirmTitle: "Aplici aceste categorii?", cmConfirmTo: "Contul de destinație", cmWarnReplace: "ATENȚIE: categoriile actuale ale contului vor fi înlocuite, iar soldurile categoriilor recalculate cu noile procente. Soldul total nu se schimbă.", cmWarnLearned: "ATENȚIE: cuvintele învățate ale contului ({n}) vor fi șterse și va trebui învățate din nou.", cmWarnRecurring: "Venituri/cheltuieli automate cu o categorie care nu există în noua listă: {n}. Vor trece la „toate categoriile”.", cmWarnDues: "Scadențe cu o categorie care nu există în noua listă: {n}. Categoria se va alege în momentul plății.", cmWarnUndo: "Operațiunile deja înregistrate rămân în istoric, dar nu vor mai putea fi anulate.", cmApply: "Aplică", cmCancel: "Anulează",
-    bdMenu: "Buget", bdIntro: "Alege cât vrei să cheltuiești cel mult în fiecare categorie într-o perioadă. Poți oricând cheltui mai mult: te anunț la 25%, 50%, 75%, 85% și 100% din buget. Lasă o categorie goală dacă nu vrei buget pentru ea.", bdPeriodTitle: "Perioadă", bdPeriodMonth: "Lună", bdPeriodWeek: "Săptămână", bdPeriodCustom: "Personalizat", bdMonthStart: "Perioada începe în ziua", bdWeekNote: "Săptămâna merge de luni până duminică.", bdEvery: "La fiecare", bdUnitDays: "zile", bdUnitWeeks: "săptămâni", bdFrom: "începând cu", bdCurrent: "Perioada actuală: {from} – {to}", bdColCat: "Categorie", bdColBudget: "Buget", bdColSpent: "Cheltuit", bdColDiff: "Diferență", bdMax: "max {n}", bdOver: "Peste maximul permis", bdNoFunds: "Nu există fonduri disponibile în această categorie", bdTotal: "Total", bdMaxHint: "Maximul pentru fiecare categorie este {p}% din banii disponibili în perioadă (soldul categoriei + cât ai cheltuit deja).", bdSave: "Salvează bugetul", bdSaved: "Buget salvat ✓", bdSaveErr: "Unele bugete depășesc maximul permis: corectează-le ca să salvezi.", bdCardTitle: "Buget", bdAlertTitle: "{cat}: {p}% din buget", bdAlertTitleFull: "{cat}: buget atins", bdAlertBody: "Ai cheltuit {spent} din {budget}. Îți mai rămân {left}.", bdAlertBodyZero: "Ai cheltuit {spent} din {budget}. Nu mai ai nimic.", bdAlertBodyOver: "Ai cheltuit {spent} din {budget}: ești peste cu {over}.", bdAlertClampTitle: "{cat}: buget redus", bdAlertClamp: "Perioadă nouă: bugetul a scăzut de la {old} la {new}, pentru că maximul este {p}% din banii disponibili în această categorie.",
-    tutMenu: "Tutorial", tutDesc: "Reia turul ghidat al aplicației Finbar: îți arată soldul, categoriile, codul de sincronizare, chatul și istoricul. Poți merge înapoi cu săgeata sau îl poți sări oricând.", tutReplay: "Revezi tutorialul", obBack: "Înapoi",
-    lkMenu: "Parola contului", lkIntro: "Protejează acest cont cu o parolă: până nu o scrii, nicio dată a contului nu este vizibilă. Se aplică doar acestui cont.", lkNote: "Este un blocaj în aplicație: te protejează de cei care folosesc telefonul tău, nu este criptare. Notificările de pe telefon arată datele contului chiar dacă este blocat: dacă nu vrei, activează „Ascunde sumele” în Notificări.", lkRules: "De la 4 la 6 caractere, doar litere și cifre (contează majusculele și minusculele).", lkNew: "Parolă nouă", lkRepeat: "Repetă parola", lkCurrent: "Parola actuală", lkSet: "Setează parola", lkChange: "Schimbă parola", lkRemove: "Elimină parola", lkLockNow: "Blochează acum", lkCancel: "Anulează", lkOn: "Acest cont este protejat cu parolă.", lkErrFormat: "Parola trebuie să aibă 4–6 caractere: doar litere și cifre.", lkErrMismatch: "Cele două parole nu coincid.", lkErrWrong: "Parolă greșită.", lkErrWait: "Prea multe încercări. Încearcă din nou peste {n} secunde.", lkRecTitle: "Cod de recuperare", lkRecDesc: "Notează-l și păstrează-l într-un loc sigur: dacă uiți parola, este singura cale de a elimina blocajul. Nu va mai fi afișat. Parola se activează doar după ce confirmi că l-ai salvat.", lkRecCopy: "Copiază codul", lkRecCopied: "Copiat ✓", lkRecSaved: "Am salvat codul de recuperare într-un loc sigur", lkRecDone: "Activează parola", lkUnlock: "Deblochează", lkLockedDesc: "Scrie parola ca să vezi datele acestui cont.", lkForgot: "Ai uitat parola?", lkRecDescInput: "Scrie codul de recuperare pe care l-ai salvat: va elimina blocajul acestui cont.", lkRecUse: "Elimină blocajul", lkRecWrong: "Cod de recuperare greșit.", lkBackToPwd: "Înapoi la parolă", lkOtherAcc: "Folosește alt cont", lkShow: "Arată", lkHide: "Ascunde", lkRemoved: "Parolă eliminată.", lkSavedMsg: "Parolă setată ✓", lkChanged: "Parolă schimbată ✓", lkPassword: "Parolă",
-    legalUpdatedNote: "Am actualizat Politica de confidențialitate și Termenii și condițiile. Citește-le și acceptă pentru a continua să folosești Finbar.",
-    curGroupMain: "Monede principale", curGroupAll: "Alte monede (A–Z)", curSearch: "Caută o monedă (nume, țară sau cod)…", curNone: "Nicio monedă găsită.",
-    recurringMenuShort: "Venituri/cheltuieli automate", settingsMenuHint: "Atinge o secțiune pentru a o deschide",
-    currencyConverting: "Conversie în curs, un moment…", currencyConvertError: "Conversie eșuată: ai nevoie de o conexiune la internet, sau cursul pentru această monedă nu este disponibil momentan.",
-    legalMenuLabel: "Confidențialitate și Termeni", legalTabPrivacy: "Confidențialitate", legalTabTerms: "Termeni", legalCheckboxLabel: "Am citit și accept Politica de Confidențialitate și Termenii de Utilizare", legalContinueBtn: "Continuă", legalCourtesyNote: "Traducere de curtoazie — versiunea în italiană este de referință.",
-    newCategoryPh: "Categorie nouă…",
-    recurringTitle: "Venituri și cheltuieli automate · salariu, alocație, abonamente…", recurringEmpty: "Nicio înregistrare recurentă setată.",
-    weekly: "În fiecare săptămână", monthly: "În fiecare lună", yearly: "În fiecare an", lastRun: "ultima", notActiveYet: "încă inactivă",
-    expenseType: "Cheltuială", incomeType: "Venit", kindSub: "Abonament", kindTicket: "Bilet / călătorie (ex. tren, autobuz zilnic)", kindOther: "Altele",
-    recurringNamePh: "ex. Abonament Claude Pro, Netflix…", recurringNamePhIncome: "ex. Salariu, Alocație",
-    amountPh: "Sumă", freqWeekly: "Săptămânal", freqMonthly: "Lunar", freqYearly: "Anual",
-    allCategoriesSplit: "Toate (împarte pe %)", addRecurringBtn: "+ Adaugă înregistrare automată",
-    deleteAccount: "Șterge acest cont",
-    scanning: "Se scanează bonul…", errSave: "Nu am putut salva datele.", errAI: "Nu am putut contacta AI-ul.",
-  },
-  ru: {
-    tabDashboard: "Дашборд", tabChat: "Чат", tabHistory: "История",
-    totalBalance: "Общий баланс", byCategory: "Распределение по категориям", recentTx: "Последние операции",
-    btnEntry: "Запись", btnTransfer: "Перевод",
-    chatEmpty1: "Попробуйте:", chatEmptyExample: '«потратил 15 евро на еду»', chatEmpty2: "или сфотографируйте чек 📷",
-    chatEmptySetBalance: "Чтобы изменить общий баланс:", chatEmptySetBalanceExample: '«изменить баланс на 500»',
-    historyEmpty: "Пока нет операций.",
-    yourAccounts: "Ваши счета", newAccountBtn: "Новый счёт",
-    newAccountTitle: "Новый счёт", restoreTitle: "Восстановить данные",
-    accountName: "Название счёта", accountNamePh: "напр. Личный", initialBalance: "Начальный баланс", currencyLabel: "Валюта", createAccountBtn: "Создать счёт",
-    haveCode: "Уже есть код синхронизации?", recoverData: "Восстановить данные",
-    restoreDesc: "Введите код с другого устройства (напр.", restoreBtn: "Восстановить данные", restoringBtn: "Восстановление…",
-    orCreateNew: "Или", createNewAccount: "создать новый счёт",
-    transferTitle: "Перевод между счетами", from: "Откуда", to: "Куда", amount: "Сумма", transferBtn: "Перевести",
-    newEntryTitle: "Новая запись", category: "Категория", note: "Заметка (необязательно)", notePh: "напр. супермаркет", save: "Сохранить", date: "Дата",
-    settingsTitle: "Настройки",
-    syncCodeTitle: "Код синхронизации",
-    syncCodeDesc: "Используйте этот код на другом устройстве, чтобы найти те же данные. Храните его как пароль: тот, кто его знает, может читать и изменять этот кошелёк.",
-    syncedLabel: "Синхронизировано с Supabase", syncingLabel: "Синхронизация…", syncErrorLabel: "Синхронизация не удалась (данные сохранены локально)", syncIdleLabel: "Ожидание первой синхронизации",
-    copyFallback: 'Если кнопка не копирует, нажмите на поле, удерживайте и выберите «Копировать» в меню телефона.',
-    haveCodeOtherDevice: "Уже есть код с другого устройства? Введите его здесь, чтобы восстановить данные (заменит локальные).",
-    recoverBtn: "Восстановить",
-    languageTitle: "Язык", themeTitle: "Цветовая тема", currencyTitle: "Валюта счёта",
-    textSizeTitle: "Размер текста", textSizeDesc: "Увеличивает только текст приложения, не меняя расположение и иконки.",
-    monthlyTrend: "Динамика по месяцам", vsLastMonth: "к прошлому месяцу", netMonthly: "Итог за месяц", threshold20: "Порог +20%",
-    expandYearly: "Посмотреть годовую динамику", growthDotLegend: "Рост на 20% и более к прошлому месяцу",
-    exportHistory: "Экспорт истории", exportChooseFormat: "В каком формате экспортировать историю?", exportedOn: "Экспортировано",
-    notificationsTitle: "Уведомления", notificationsRecapLabel: "Ежедневная сводка", notificationsRecapDesc: "Небольшой баннер на главном экране при открытии приложения — сколько потрачено/заработано за прошлый день. Нажмите, чтобы прочитать полностью в чате.", notifOn: "Включено", notifOff: "Выключено", notifMinHourLabel: "Не показывать раньше", notificationsTipLabel: "Совет дня", notificationsTipDesc: "Небольшой совет по управлению деньгами (или как пользоваться Finbar), который появляется в чате раз в день.", csvDate: "Дата", csvType: "Тип", csvCategory: "Категория", csvAmount: "Сумма", csvCurrency: "Валюта", csvNote: "Заметка",
-    categoriesTitle: "Категории", total: "Всего", learnedWords: "Изученные слова", customWords: "Пользовательские слова",
-    obNext: "Далее", obSkip: "Пропустить", obStart: "Начать",
-    deleteConfirmTitle: "Удалить этот счёт?",     deleteConfirmWarning: "ВНИМАНИЕ: удаление этого счёта также сотрёт данные в облаке, связанные с вашим кодом синхронизации. Если это ваш единственный счёт, код перестанет восстанавливать данные на других устройствах. Действие необратимо.",    deleteConfirmCancel: "Отмена", deleteConfirmBtn: "Удалить окончательно",
-    updateAvailable: "Доступна новая версия", updateBtn: "Обновить сейчас",
-    saveCategoriesBtn: "Сохранить категории", catErrorPrefix: "Невозможно выполнить: сумма процентов составляет", catErrorSuffix: "%. Сумма должна быть ровно 100%.",
-    cmTitle: "Копирование и обмен категориями", cmDesc: "Используйте те же категории и проценты в другом счёте или поделитесь ими с другим человеком. Копируются только названия, проценты и цвета: никогда балансы или операции.", cmCopyBtn: "Скопировать из другого счёта", cmShareBtn: "Поделиться шаблоном", cmImportBtn: "Импортировать шаблон", cmCopyTitle: "Скопировать из другого счёта", cmCopyPick: "Выберите счёт, из которого скопировать категории для «{name}».", cmNoOther: "У вас только один счёт. Создайте второй счёт, чтобы копировать категории между ними.", cmCount: "Категорий: {n}", cmShareTitle: "Поделиться шаблоном", cmShareDesc: "Отправьте эту ссылку (или код) кому хотите: человек увидит предпросмотр и решит, применять ли его. В нём только названия, проценты и цвета категорий счёта «{name}».", cmShareSystem: "Поделиться…", cmCopyLink: "Копировать ссылку", cmCopyCode: "Копировать код", cmCopied: "Скопировано ✓", cmCopyFail: "Не удалось скопировать: удерживайте текст и выберите «Копировать».", cmShareMsg: "Мой шаблон категорий для Finbar:", cmImportTitle: "Импортировать шаблон", cmImportDesc: "Вставьте полученный код или ссылку.", cmImportPh: "Код или ссылка", cmContinue: "Продолжить", cmBad: "Неверный код. Проверьте, что вы скопировали его целиком.", cmConfirmTitle: "Применить эти категории?", cmConfirmTo: "Счёт назначения", cmWarnReplace: "ВНИМАНИЕ: текущие категории счёта будут заменены, а балансы категорий пересчитаны по новым процентам. Общий баланс не изменится.", cmWarnLearned: "ВНИМАНИЕ: изученные слова счёта ({n}) будут сброшены, и их придётся учить заново.", cmWarnRecurring: "Автоматических доходов/расходов, использовавших категории, которых нет в новом списке: {n}. Они перейдут на «все категории».", cmWarnDues: "Платежей по срокам, использовавших категории, которых нет в новом списке: {n}. Категорию нужно будет выбрать при оплате.", cmWarnUndo: "Уже записанные операции останутся в истории, но отменить их будет нельзя.", cmApply: "Применить", cmCancel: "Отмена",
-    bdMenu: "Бюджет", bdIntro: "Выберите, сколько максимум вы хотите потратить в каждой категории за период. Тратить больше всё равно можно: я предупрежу при 25%, 50%, 75%, 85% и 100% бюджета. Оставьте категорию пустой, если бюджет для неё не нужен.", bdPeriodTitle: "Период", bdPeriodMonth: "Месяц", bdPeriodWeek: "Неделя", bdPeriodCustom: "Свой", bdMonthStart: "Период начинается с числа", bdWeekNote: "Неделя идёт с понедельника по воскресенье.", bdEvery: "Каждые", bdUnitDays: "дн.", bdUnitWeeks: "нед.", bdFrom: "начиная с", bdCurrent: "Текущий период: {from} – {to}", bdColCat: "Категория", bdColBudget: "Бюджет", bdColSpent: "Потрачено", bdColDiff: "Разница", bdMax: "макс. {n}", bdOver: "Больше допустимого максимума", bdNoFunds: "В этой категории нет доступных средств", bdTotal: "Итого", bdMaxHint: "Максимум для каждой категории — {p}% доступных за период денег (баланс категории + уже потраченное).", bdSave: "Сохранить бюджет", bdSaved: "Бюджет сохранён ✓", bdSaveErr: "Некоторые бюджеты превышают допустимый максимум: исправьте их, чтобы сохранить.", bdCardTitle: "Бюджет", bdAlertTitle: "{cat}: {p}% бюджета", bdAlertTitleFull: "{cat}: бюджет достигнут", bdAlertBody: "Потрачено {spent} из {budget}. Осталось {left}.", bdAlertBodyZero: "Потрачено {spent} из {budget}. Ничего не осталось.", bdAlertBodyOver: "Потрачено {spent} из {budget}: превышение на {over}.", bdAlertClampTitle: "{cat}: бюджет уменьшен", bdAlertClamp: "Новый период: бюджет снизился с {old} до {new}, так как максимум — {p}% доступных денег в этой категории.",
-    tutMenu: "Обучение", tutDesc: "Пройдите обзор Finbar ещё раз: он показывает баланс, категории, код синхронизации, чат и историю. Вернуться назад можно стрелкой, а пропустить — в любой момент.", tutReplay: "Пройти обучение заново", obBack: "Назад",
-    lkMenu: "Пароль счёта", lkIntro: "Защитите этот счёт паролем: пока вы его не введёте, данные счёта не видны. Действует только для этого счёта.", lkNote: "Это блокировка внутри приложения: она защищает от тех, кто пользуется вашим телефоном, но это не шифрование. Уведомления на телефоне показывают данные счёта, даже если он заблокирован: если не хотите, включите «Скрывать суммы» в разделе «Уведомления».", lkRules: "От 4 до 6 символов, только буквы и цифры (регистр важен).", lkNew: "Новый пароль", lkRepeat: "Повторите пароль", lkCurrent: "Текущий пароль", lkSet: "Задать пароль", lkChange: "Сменить пароль", lkRemove: "Удалить пароль", lkLockNow: "Заблокировать сейчас", lkCancel: "Отмена", lkOn: "Этот счёт защищён паролем.", lkErrFormat: "Пароль должен содержать от 4 до 6 символов: только буквы и цифры.", lkErrMismatch: "Пароли не совпадают.", lkErrWrong: "Неверный пароль.", lkErrWait: "Слишком много попыток. Повторите через {n} сек.", lkRecTitle: "Код восстановления", lkRecDesc: "Запишите его и храните в надёжном месте: если вы забудете пароль, это единственный способ снять блокировку. Больше он показан не будет. Пароль включится только после того, как вы подтвердите, что сохранили код.", lkRecCopy: "Скопировать код", lkRecCopied: "Скопировано ✓", lkRecSaved: "Я сохранил(а) код восстановления в надёжном месте", lkRecDone: "Включить пароль", lkUnlock: "Разблокировать", lkLockedDesc: "Введите пароль, чтобы увидеть данные этого счёта.", lkForgot: "Забыли пароль?", lkRecDescInput: "Введите сохранённый код восстановления: он снимет блокировку с этого счёта.", lkRecUse: "Снять блокировку", lkRecWrong: "Неверный код восстановления.", lkBackToPwd: "Назад к паролю", lkOtherAcc: "Использовать другой счёт", lkShow: "Показать", lkHide: "Скрыть", lkRemoved: "Пароль удалён.", lkSavedMsg: "Пароль задан ✓", lkChanged: "Пароль изменён ✓", lkPassword: "Пароль",
-    legalUpdatedNote: "Мы обновили Политику конфиденциальности и Условия использования. Прочитайте их и примите, чтобы продолжить пользоваться Finbar.",
-    curGroupMain: "Основные валюты", curGroupAll: "Другие валюты (А–Я)", curSearch: "Найти валюту (название, страна или код)…", curNone: "Валюта не найдена.",
-    recurringMenuShort: "Автоматические доходы и расходы", settingsMenuHint: "Нажмите на раздел, чтобы открыть его",
-    currencyConverting: "Конвертация, один момент…", currencyConvertError: "Не удалось выполнить конвертацию: нужно подключение к интернету, либо курс для этой валюты сейчас недоступен.",
-    legalMenuLabel: "Конфиденциальность и Условия", legalTabPrivacy: "Конфиденциальность", legalTabTerms: "Условия", legalCheckboxLabel: "Я прочитал(а) и принимаю Политику конфиденциальности и Условия использования", legalContinueBtn: "Продолжить", legalCourtesyNote: "Перевод для удобства — официальной является итальянская версия.",
-    newCategoryPh: "Новая категория…",
-    recurringTitle: "Автоматические доходы и расходы · зарплата, пособия, подписки…", recurringEmpty: "Нет повторяющихся записей.",
-    weekly: "Каждую неделю", monthly: "Каждый месяц", yearly: "Каждый год", lastRun: "последний раз", notActiveYet: "ещё не активна",
-    expenseType: "Расход", incomeType: "Доход", kindSub: "Подписка", kindTicket: "Билет / поездка (напр. поезд, автобус)", kindOther: "Другое",
-    recurringNamePh: "напр. Подписка Claude Pro, Netflix…", recurringNamePhIncome: "напр. Зарплата, Пособие",
-    amountPh: "Сумма", freqWeekly: "Еженедельно", freqMonthly: "Ежемесячно", freqYearly: "Ежегодно",
-    allCategoriesSplit: "Все (по %)", addRecurringBtn: "+ Добавить автозапись",
-    deleteAccount: "Удалить этот счёт",
-    scanning: "Сканирую чек…", errSave: "Не удалось сохранить данные.", errAI: "Не удалось связаться с AI.",
-  },
-  zh: {
-    tabDashboard: "仪表盘", tabChat: "聊天", tabHistory: "历史记录",
-    totalBalance: "总余额", byCategory: "分类占比", recentTx: "最近交易",
-    btnEntry: "记一笔", btnTransfer: "转账",
-    chatEmpty1: "试试：", chatEmptyExample: "「我在食物上花了15欧元」", chatEmpty2: "或拍一张小票照片 📷",
-    chatEmptySetBalance: "要修改总余额：", chatEmptySetBalanceExample: "「修改余额为500」",
-    historyEmpty: "还没有交易记录。",
-    yourAccounts: "你的账户", newAccountBtn: "新建账户",
-    newAccountTitle: "新建账户", restoreTitle: "恢复数据",
-    accountName: "账户名称", accountNamePh: "例如：个人", initialBalance: "初始余额", currencyLabel: "货币", createAccountBtn: "创建账户",
-    haveCode: "已经有同步代码了？", recoverData: "恢复数据",
-    restoreDesc: "输入你在其他设备上记下的代码（例如", restoreBtn: "恢复我的数据", restoringBtn: "恢复中…",
-    orCreateNew: "或者", createNewAccount: "创建新账户",
-    transferTitle: "账户间转账", from: "从", to: "到", amount: "金额", transferBtn: "转账",
-    newEntryTitle: "新记录", category: "分类", note: "备注（可选）", notePh: "例如：超市", save: "保存", date: "日期",
-    settingsTitle: "设置",
-    syncCodeTitle: "同步代码",
-    syncCodeDesc: "在其他设备上使用此代码找回相同的数据。请像密码一样保管好：知道它的人都能读取和修改这个钱包。",
-    syncedLabel: "已与 Supabase 同步", syncingLabel: "同步中…", syncErrorLabel: "同步失败（数据仍保存在本地）", syncIdleLabel: "等待首次同步",
-    copyFallback: "如果按钮无法复制，请点住该字段，然后从手机菜单中选择「复制」。",
-    haveCodeOtherDevice: "已经有其他设备的代码？在此输入以恢复数据（将替换本地数据）。",
-    recoverBtn: "恢复",
-    languageTitle: "语言", themeTitle: "配色主题", currencyTitle: "账户货币",
-    textSizeTitle: "文字大小", textSizeDesc: "仅放大应用内的文字，不改变布局和图标。",
-    monthlyTrend: "月度趋势", vsLastMonth: "较上月", netMonthly: "月净额", threshold20: "+20% 阈值",
-    expandYearly: "查看年度趋势", growthDotLegend: "较上月增长20%及以上",
-    exportHistory: "导出历史记录", exportChooseFormat: "选择导出格式：", exportedOn: "导出日期",
-    notificationsTitle: "通知", notificationsRecapLabel: "每日总结", notificationsRecapDesc: "重新打开应用时，仪表盘会显示一条简短提示，说明前一天的收支情况。点击可在聊天中查看完整内容。", notifOn: "已开启", notifOff: "已关闭", notifMinHourLabel: "不早于以下时间显示：", notificationsTipLabel: "每日小贴士", notificationsTipDesc: "每天在聊天中出现一条关于理财（或如何使用 Finbar）的小提示。", csvDate: "日期", csvType: "类型", csvCategory: "类别", csvAmount: "金额", csvCurrency: "货币", csvNote: "备注",
-    categoriesTitle: "分类", total: "总计", learnedWords: "已学会的词", customWords: "自定义词汇",
-    obNext: "下一步", obSkip: "跳过", obStart: "开始使用",
-    deleteConfirmTitle: "删除此账户？",     deleteConfirmWarning: "警告：删除此账户还会清除与你的同步代码关联的云端数据。如果这是你唯一的账户，该代码将无法再在其他设备上恢复数据。此操作无法撤销。",    deleteConfirmCancel: "取消", deleteConfirmBtn: "永久删除",
-    updateAvailable: "有新版本可用", updateBtn: "立即更新",
-    saveCategoriesBtn: "保存分类", catErrorPrefix: "无法完成：百分比总和为", catErrorSuffix: "%。总和必须正好是100%。",
-    cmTitle: "复制和分享分类", cmDesc: "在另一个账户或与他人使用相同的分类和百分比。只会复制名称、百分比和颜色，绝不包含余额或交易记录。", cmCopyBtn: "从其他账户复制", cmShareBtn: "分享模板", cmImportBtn: "导入模板", cmCopyTitle: "从其他账户复制", cmCopyPick: "请选择要为“{name}”复制分类的来源账户。", cmNoOther: "你只有一个账户。创建第二个账户后才能在账户之间复制分类。", cmCount: "{n} 个分类", cmShareTitle: "分享模板", cmShareDesc: "把这个链接（或代码）发给任何人：对方会先看到预览，再决定是否应用。其中只包含“{name}”的分类名称、百分比和颜色。", cmShareSystem: "分享…", cmCopyLink: "复制链接", cmCopyCode: "复制代码", cmCopied: "已复制 ✓", cmCopyFail: "无法自动复制：请长按文字并选择“复制”。", cmShareMsg: "我的 Finbar 分类模板：", cmImportTitle: "导入模板", cmImportDesc: "请粘贴收到的代码或链接。", cmImportPh: "代码或链接", cmContinue: "继续", cmBad: "代码无效，请确认已完整复制。", cmConfirmTitle: "应用这些分类？", cmConfirmTo: "目标账户", cmWarnReplace: "注意：该账户当前的分类将被替换，各分类余额会按新百分比重新计算。总余额不变。", cmWarnLearned: "注意：该账户已学会的词（{n} 个）将被清除，需要重新学习。", cmWarnRecurring: "有 {n} 条自动收支使用了新列表中不存在的分类：它们将改为“所有分类”。", cmWarnDues: "有 {n} 笔到期事项使用了新列表中不存在的分类：付款时再选择分类。", cmWarnUndo: "已记录的交易会保留在历史中，但无法再撤销。", cmApply: "应用", cmCancel: "取消",
-    bdMenu: "预算", bdIntro: "为每个分类设定一个周期内最多想花多少钱。你仍然可以超支：预算用到 25%、50%、75%、85% 和 100% 时我会提醒你。不想设预算的分类留空即可。", bdPeriodTitle: "周期", bdPeriodMonth: "按月", bdPeriodWeek: "按周", bdPeriodCustom: "自定义", bdMonthStart: "周期开始日（每月几号）", bdWeekNote: "每周从周一到周日。", bdEvery: "每", bdUnitDays: "天", bdUnitWeeks: "周", bdFrom: "起始日期", bdCurrent: "当前周期：{from} – {to}", bdColCat: "分类", bdColBudget: "预算", bdColSpent: "已花", bdColDiff: "差额", bdMax: "最多 {n}", bdOver: "超过允许的上限", bdNoFunds: "该分类没有可用资金", bdTotal: "合计", bdMaxHint: "每个分类的上限是周期内可用资金的 {p}%（分类余额加上已花的金额）。", bdSave: "保存预算", bdSaved: "预算已保存 ✓", bdSaveErr: "有些预算超过了允许的上限：请修改后再保存。", bdCardTitle: "预算", bdAlertTitle: "{cat}：已用预算的 {p}%", bdAlertTitleFull: "{cat}：预算已用完", bdAlertBody: "已花 {spent}，预算 {budget}，还剩 {left}。", bdAlertBodyZero: "已花 {spent}，预算 {budget}，已无剩余。", bdAlertBodyOver: "已花 {spent}，预算 {budget}，超出 {over}。", bdAlertClampTitle: "{cat}：预算已调低", bdAlertClamp: "新周期：预算从 {old} 降到 {new}，因为上限是该分类可用资金的 {p}%。",
-    tutMenu: "教程", tutDesc: "重新观看 Finbar 的引导教程：它会介绍余额、分类、同步码、聊天和历史记录。可以用小箭头返回上一步，也可以随时跳过。", tutReplay: "重新观看教程", obBack: "返回",
-    lkMenu: "账户密码", lkIntro: "用密码保护此账户：在输入密码之前，账户的任何数据都不可见。仅对此账户有效。", lkNote: "这是应用内的锁定：能防止他人使用你的手机查看，但不是加密。即使账户已锁定，手机通知仍会显示该账户的数据：如果不想这样，请在“通知”中开启“隐藏金额”。", lkRules: "4 到 6 个字符，仅限字母和数字（区分大小写）。", lkNew: "新密码", lkRepeat: "再次输入密码", lkCurrent: "当前密码", lkSet: "设置密码", lkChange: "修改密码", lkRemove: "移除密码", lkLockNow: "立即锁定", lkCancel: "取消", lkOn: "此账户已受密码保护。", lkErrFormat: "密码须为 4 到 6 个字符：仅限字母和数字。", lkErrMismatch: "两次输入的密码不一致。", lkErrWrong: "密码错误。", lkErrWait: "尝试次数过多，请 {n} 秒后再试。", lkRecTitle: "恢复码", lkRecDesc: "请抄写并保存在安全的地方：如果忘记密码，这是解除锁定的唯一方法。它不会再次显示。只有在你确认已保存后，密码才会启用。", lkRecCopy: "复制恢复码", lkRecCopied: "已复制 ✓", lkRecSaved: "我已把恢复码保存在安全的地方", lkRecDone: "启用密码", lkUnlock: "解锁", lkLockedDesc: "输入密码以查看此账户的数据。", lkForgot: "忘记密码？", lkRecDescInput: "输入你保存的恢复码：它将解除此账户的锁定。", lkRecUse: "解除锁定", lkRecWrong: "恢复码错误。", lkBackToPwd: "返回密码", lkOtherAcc: "使用其他账户", lkShow: "显示", lkHide: "隐藏", lkRemoved: "密码已移除。", lkSavedMsg: "密码已设置 ✓", lkChanged: "密码已修改 ✓", lkPassword: "密码",
-    legalUpdatedNote: "我们更新了隐私政策和服务条款。请阅读并接受后继续使用 Finbar。",
-    curGroupMain: "主要货币", curGroupAll: "其他货币（按字母排序）", curSearch: "搜索货币（名称、国家或代码）…", curNone: "未找到货币。",
-    recurringMenuShort: "自动收支", settingsMenuHint: "点击某个部分即可打开",
-    currencyConverting: "正在转换，请稍候…", currencyConvertError: "无法转换：需要网络连接，或该货币当前没有可用汇率。",
-    legalMenuLabel: "隐私与条款", legalTabPrivacy: "隐私政策", legalTabTerms: "使用条款", legalCheckboxLabel: "我已阅读并接受隐私政策和使用条款", legalContinueBtn: "继续", legalCourtesyNote: "礼节性翻译——以意大利文版本为准。",
-    newCategoryPh: "新分类…",
-    recurringTitle: "自动收支 · 工资、零花钱、订阅…", recurringEmpty: "还没有设置自动记录。",
-    weekly: "每周", monthly: "每月", yearly: "每年", lastRun: "上次", notActiveYet: "尚未生效",
-    expenseType: "支出", incomeType: "收入", kindSub: "订阅", kindTicket: "票务 / 出行（如火车、公交）", kindOther: "其他",
-    recurringNamePh: "例如：Claude Pro 订阅、Netflix…", recurringNamePhIncome: "例如：工资、零花钱",
-    amountPh: "金额", freqWeekly: "每周", freqMonthly: "每月", freqYearly: "每年",
-    allCategoriesSplit: "全部（按百分比分配）", addRecurringBtn: "+ 添加自动记录",
-    deleteAccount: "删除此账户",
-    scanning: "正在扫描小票…", errSave: "无法保存数据。", errAI: "无法连接 AI。",
-  },
-};
-
-// ============================================================
-// Tour guidato: mostrato ad ogni creazione di un conto (nuovo o aggiuntivo).
-// Ogni step "punta" a un elemento reale dello schermo (vedi TOUR_TARGETS in
-// App per la mappatura target -> ref/schermata).
-// ============================================================
-const TOUR_STEPS = {
-  it: [
-    { target: "balance", title: "Il tuo saldo", text: "Qui vedi quanto hai in totale su questo conto, aggiornato automaticamente ad ogni transazione." },
-    { target: "pie", title: "Spese per categoria", text: "Questo grafico mostra come si dividono le tue spese tra le varie categorie. Tocca una fetta per evidenziarla." },
-    { target: "sync", title: "Codice di sincronizzazione", text: "Conservalo con cura, come una password: ti serve per ritrovare i tuoi dati su un altro dispositivo. Chi lo conosce può leggerli e modificarli." },
-    { target: "pct", title: "Percentuali per categoria", text: "Ogni categoria ha una percentuale del saldo totale, e devono sempre sommare a 100%. Puoi modificarle qui in qualsiasi momento e salvare con l'apposito pulsante." },
-    { target: "share", title: "Copia e condividi le categorie", text: "Riusa le stesse categorie e percentuali in un altro conto, oppure condividile con un'altra persona tramite un link: si copiano solo nomi, percentuali e colori." },
-    { target: "budget", title: "Budget", text: "Scegli quanto vuoi spendere al massimo in ogni categoria durante un periodo (mese, settimana o personalizzato). Ti avviso al 25%, 50%, 75%, 85% e 100%; il massimo è il 90% dei soldi della categoria." },
-    { target: "dues", title: "Scadenze e debiti", text: "Aggiungi i pagamenti da ricordare, anche a rate: li vedi in home e con «Pagato» si registrano. Puoi anche scrivere in chat «ricordami che il 23 novembre devo pagare 200»." },
-    { target: "notif", title: "Notifiche sul telefono", text: "Riepilogo, scadenze e budget possono arrivarti come notifica all'ora che scegli (serve la sincronizzazione). Sono tutte facoltative: decidi tu cosa ricevere." },
-    { target: "chat", title: "Scrivi le tue spese", text: "Scrivi qui in linguaggio naturale (es. \"speso 15 in cibo\") oppure usa il microfono: ci pensa Finbar a registrare tutto da solo." },
-    { target: "history", title: "Storico", text: "Qui trovi tutte le entrate e le uscite che hai registrato, in ordine cronologico." },
-  ],
-  en: [
-    { target: "balance", title: "Your balance", text: "Here you see your total for this account, updated automatically with every transaction." },
-    { target: "pie", title: "Spending by category", text: "This chart shows how your expenses are split across categories. Tap a slice to highlight it." },
-    { target: "sync", title: "Sync code", text: "Keep it safe, like a password: you'll need it to find your data on another device. Anyone who knows it can read and change it." },
-    { target: "pct", title: "Category percentages", text: "Each category has a percentage of the total balance, and they must always add up to 100%. You can edit them here anytime and save with the dedicated button." },
-    { target: "share", title: "Copy and share categories", text: "Reuse the same categories and percentages in another account, or share them with someone else through a link: only names, percentages and colors are copied." },
-    { target: "budget", title: "Budget", text: "Choose the most you want to spend in each category during a period (month, week or custom). I'll alert you at 25%, 50%, 75%, 85% and 100%; the maximum is 90% of the category's money." },
-    { target: "dues", title: "Due dates and debts", text: "Add payments to remember, even in installments: you'll see them on the home screen and “Paid” records them. You can also write in the chat “remind me on November 23 to pay 200”." },
-    { target: "notif", title: "Phone notifications", text: "Recap, due dates and budgets can reach you as a notification at the time you choose (sync required). They're all optional: you decide what to receive." },
-    { target: "chat", title: "Log your expenses", text: "Type here in natural language (e.g. \"spent 15 on food\") or use the microphone: Finbar takes care of the rest." },
-    { target: "history", title: "History", text: "Here you'll find every income and expense you've logged, in chronological order." },
-  ],
-  ro: [
-    { target: "balance", title: "Soldul tău", text: "Aici vezi totalul acestui cont, actualizat automat la fiecare tranzacție." },
-    { target: "pie", title: "Cheltuieli pe categorii", text: "Acest grafic arată cum se împart cheltuielile pe categorii. Atinge o felie pentru a o evidenția." },
-    { target: "sync", title: "Codul de sincronizare", text: "Păstrează-l cu grijă, ca pe o parolă: îți trebuie pentru a-ți regăsi datele pe alt dispozitiv. Oricine îl cunoaște le poate citi și modifica." },
-    { target: "pct", title: "Procentele categoriilor", text: "Fiecare categorie are un procent din soldul total, iar acestea trebuie să însumeze mereu 100%. Le poți modifica aici oricând și salva cu butonul dedicat." },
-    { target: "share", title: "Copiază și partajează categoriile", text: "Folosește aceleași categorii și procente într-un alt cont sau partajează-le cu altcineva printr-un link: se copiază doar numele, procentele și culorile." },
-    { target: "budget", title: "Buget", text: "Alege cât vrei să cheltuiești cel mult în fiecare categorie într-o perioadă (lună, săptămână sau personalizat). Te anunț la 25%, 50%, 75%, 85% și 100%; maximul este 90% din banii categoriei." },
-    { target: "dues", title: "Scadențe și datorii", text: "Adaugă plățile de ținut minte, chiar și în rate: le vezi pe pagina principală, iar cu „Plătit” se înregistrează. Poți scrie și în chat „amintește-mi că pe 23 noiembrie trebuie să plătesc 200”." },
-    { target: "notif", title: "Notificări pe telefon", text: "Rezumatul, scadențele și bugetele îți pot ajunge ca notificare la ora aleasă (este necesară sincronizarea). Toate sunt opționale: alegi tu ce primești." },
-    { target: "chat", title: "Înregistrează-ți cheltuielile", text: "Scrie aici în limbaj natural (ex. \"am cheltuit 15 pe mâncare\") sau folosește microfonul: Finbar se ocupă de restul." },
-    { target: "history", title: "Istoric", text: "Aici găsești toate veniturile și cheltuielile înregistrate, în ordine cronologică." },
-  ],
-  ru: [
-    { target: "balance", title: "Ваш баланс", text: "Здесь вы видите общую сумму по этому счёту, автоматически обновляемую при каждой транзакции." },
-    { target: "pie", title: "Расходы по категориям", text: "Эта диаграмма показывает, как распределяются ваши расходы по категориям. Нажмите на сектор, чтобы выделить его." },
-    { target: "sync", title: "Код синхронизации", text: "Храните его как пароль: он нужен, чтобы найти ваши данные на другом устройстве. Любой, кто его знает, может их читать и изменять." },
-    { target: "pct", title: "Проценты категорий", text: "У каждой категории есть процент от общего баланса, и в сумме они всегда должны составлять 100%. Их можно изменить здесь в любой момент и сохранить соответствующей кнопкой." },
-    { target: "share", title: "Копирование и обмен категориями", text: "Используйте те же категории и проценты в другом счёте или поделитесь ими с другим человеком по ссылке: копируются только названия, проценты и цвета." },
-    { target: "budget", title: "Бюджет", text: "Выберите, сколько максимум вы хотите тратить в каждой категории за период (месяц, неделя или свой). Я предупрежу при 25%, 50%, 75%, 85% и 100%; максимум — 90% денег категории." },
-    { target: "dues", title: "Платежи и долги", text: "Добавляйте платежи, о которых нужно помнить, в том числе в рассрочку: они видны на главном экране, а «Оплачено» записывает их. Можно и написать в чате «напомни 23 ноября оплатить 200»." },
-    { target: "notif", title: "Уведомления на телефоне", text: "Сводка, платежи и бюджеты могут приходить уведомлением в выбранное время (нужна синхронизация). Всё необязательно: вы сами решаете, что получать." },
-    { target: "chat", title: "Записывайте расходы", text: "Пишите здесь обычным языком (например, «потратил 15 на еду») или используйте микрофон: Finbar сделает всё остальное." },
-    { target: "history", title: "История", text: "Здесь вы найдёте все записанные доходы и расходы в хронологическом порядке." },
-  ],
-  zh: [
-    { target: "balance", title: "你的余额", text: "在这里可以看到该账户的总额，每次交易后会自动更新。" },
-    { target: "pie", title: "按分类查看支出", text: "此图表显示你的支出如何按分类划分。点击某个扇形即可高亮显示。" },
-    { target: "sync", title: "同步代码", text: "请像保管密码一样保管好它：换设备找回数据时会用到。任何知道它的人都能读取和修改数据。" },
-    { target: "pct", title: "分类百分比", text: "每个分类都占总余额的一定百分比，总和必须始终为100%。你可以随时在这里修改，并用专门的按钮保存。" },
-    { target: "share", title: "复制和分享分类", text: "在另一个账户中使用相同的分类和百分比，或通过链接分享给他人：只会复制名称、百分比和颜色。" },
-    { target: "budget", title: "预算", text: "为每个分类设定一个周期（按月、按周或自定义）内最多想花多少钱。用到 25%、50%、75%、85% 和 100% 时我会提醒你；上限是该分类资金的 90%。" },
-    { target: "dues", title: "到期事项和债务", text: "添加需要记住的付款，也可以分期：它们会显示在首页，点“已付”即可记录。你也可以在聊天中输入“提醒我11月23日付200元”。" },
-    { target: "notif", title: "手机通知", text: "总结、到期事项和预算可以在你选择的时间以通知形式发送给你（需要同步）。全部为可选：由你决定接收什么。" },
-    { target: "chat", title: "记录你的支出", text: "用自然语言在这里输入（例如「食品支出15」），或使用麦克风：剩下的交给 Finbar。" },
-    { target: "history", title: "历史记录", text: "这里按时间顺序列出你记录的所有收入和支出。" },
-  ],
-};
 
 
-// ============================================================
-// Parser locale (IT / EN / RO / RU / ZH) — capisce le richieste più comuni
-// SENZA chiamare l'AI: gratuito, istantaneo, funziona offline.
-// L'AI resta solo come fallback per le frasi che questo non capisce.
-// ============================================================
-// ---- Sottounità delle valute (centesimi, bani, copechi, pence, 角/分…) ----
-// Trasforma le frasi con la sottounità in un numero decimale, PRIMA di ogni altro riconoscimento:
-//   "5 euro e 50 centesimi" → "5.50"   "50 centesimi" → "0.50"   "5 lei și 50 de bani" → "5.50"
-//   "5 рублей 50 копеек" → "5.50"   "5元5角" → "5.50"   "2 pounds 50 pence" → "2.50"   "50p" → "0.50" (solo conti in sterline)
-// Così funzionano allo stesso modo spese, entrate, scadenze e correzioni. Il testo mostrato in chat resta quello scritto dall'utente.
-const SUB_MAJOR = "euros?|eur|€|dollar[oi]?|dollars?|usd|\\$|sterlin[ae]|pounds?|gbp|£|lei|leu|ron|mdl|рубл(?:ь|я|ей)|руб\\.?|rub|₽|yuan|rmb|cny|¥|pesos?|rupe[ei]s?|rupi[ae]|inr|₹|grivn[ae]|hryvnias?|uah|гривн[яіи]|гривень|грн\\.?|zlot[yi]|złot(?:y|ych|e)|pln|franchi|francs?|chf|dirham|mad|lire?|lira|try|yen|jpy|reais|real|brl";
-const SUB_CENT = "centesim[oi]|cents?|centavos?|c[eé]ntimos?|centimes?|bănu[țt]i?|ban(?:i|ul|ului)?|копе[йе]к(?:а|и)?|коп\\.?|pence|pennies|penny|groszy|grosze?|grosz|paise|paisa|kopiy(?:ok|ka|ky)|копій(?:ка|ки|ок)";
-const SUB_LINK = "e|ed|and|și|si|и|,|\\+";
-const fmtSub = (x) => (Math.round(x * 100) / 100).toFixed(2);
-const RE_SUB_A = new RegExp(`(?<![\\d.,])(?:[$€£¥₽]\\s*)?(\\d+)(?![\\d.,])\\s*(?:${SUB_MAJOR})?\\s*(?:${SUB_LINK})?\\s*(\\d{1,2})(?![\\d.,])\\s*(?:de\\s+)?(?:${SUB_CENT})(?![\\p{L}\\p{N}])`, "giu");
-const RE_SUB_C = new RegExp(`(?<![\\d.,])(\\d+(?:[.,]\\d+)?)\\s*(?:de\\s+)?(?:${SUB_CENT})(?![\\p{L}\\p{N}])`, "giu");
-const RE_SUB_PENCE = /(?<![\d.,\p{L}])(\d{1,3})p(?![\p{L}\p{N}])/giu;
-function normalizeSubunits(text, currencyCode) {
-  let t = String(text || "");
-  // cinese: 元/块 + 角/毛 (decimi) + 分 (centesimi)
-  t = t.replace(/(\d+)\s*(?:元|块钱?|圆)\s*(\d)\s*(?:角|毛)(?:\s*(\d)\s*分)?/gu, (_m, a, b, c) => fmtSub(+a + +b / 10 + (c ? +c / 100 : 0)));
-  t = t.replace(/(\d+)\s*(?:元|块钱?|圆)\s*(\d{1,2})\s*分/gu, (_m, a, b) => fmtSub(+a + +b / 100));
-  t = t.replace(/(\d+(?:\.\d+)?)\s*(?:角|毛)(?:\s*(\d)\s*分)?/gu, (_m, a, c) => fmtSub(+a / 10 + (c ? +c / 100 : 0)));
-  t = t.replace(/(\d+(?:\.\d+)?)\s*分/gu, (_m, a) => fmtSub(+a / 100));
-  // altre lingue: "5 euro e 50 centesimi", poi "50 centesimi" da solo
-  t = t.replace(RE_SUB_A, (_m, a, b) => fmtSub(+a + +b / 100));
-  t = t.replace(RE_SUB_C, (_m, a) => fmtSub(parseFloat(a.replace(",", ".")) / 100));
-  if (currencyCode === "GBP") t = t.replace(RE_SUB_PENCE, (_m, a) => fmtSub(+a / 100));
-  return t;
-}
-const NUM_REGEX = /(\d+(?:[.,]\d{1,2})?)/;
-
-const INCOME_WORDS = [
-  "guadagnat", "ricevut", "incassat", "stipendio", "entrata", "entrate", "aggiung", "deposit", "accredit", "reddito", "pagett", "vinto", "vinta",
-  "earned", "received", "income", "add", "added", "deposit", "credited", "salary", "paid me", "got paid", "allowance", "won", "i won", "gain", "gained",
-  "castigat", "primit", "venit", "adaug", "salariu", "depus", "depune", "am invins", "invins", "am castigat",
-  "заработал", "заработала", "получил", "получила", "доход", "добав", "депозит", "зарплата", "выиграл", "выиграла",
-  "赚了", "收到", "收入", "添加", "存入", "工资", "赢了",
-];
-const EXPENSE_WORDS = [
-  "spes", "pagat", "tolt", "togli", "rimuov", "sottra", "uscita", "uscite", "comprat", "acquistat", "costat",
-  "spent", "paid", "bought", "purchase", "remove", "subtract", "expense", "cost",
-  "cheltuit", "platit", "cumparat", "scade", "scoate", "cheltuial",
-  "потратил", "потратила", "заплатил", "заплатила", "купил", "купила", "убрать", "расход",
-  "花了", "支付", "买了", "删除", "支出",
-];
-const CATEGORY_SYNONYMS = {
-  cibo: ["cibo", "alimentar", "spesa alimentare", "food", "grocer", "mancare", "restaurant", "ristorante", "supermerc", "еда", "продукты", "食物", "餐饮", "超市"],
-  casa: ["casa", "affitto", "bollet", "house", "rent", "utilit", "bill", "chirie", "factur", "дом", "аренда", "счета", "房租", "账单"],
-  trasporti: ["trasport", "benzina", "treno", "autobus", "transport", "bus", "train", "fuel", "gas", "tren", "combustibil", "metrou", "metro", "taxi", "uber", "транспорт", "бензин", "交通", "汽油", "公交"],
-  svago: ["svago", "divertiment", "cinema", "shopping", "hobby", "fun", "entertainment", "distrac", "joc", "gioc", "развлечения", "娱乐"],
-  salute: ["salute", "farmacia", "medico", "health", "pharmac", "doctor", "sanatate", "farmacie", "medic", "здоровье", "аптека", "健康", "药店"],
-  risparmi: ["risparmi", "saving", "economii", "risparmio", "сбережения", "储蓄"],
-  altro: ["altro", "varie", "other", "misc", "altele", "другое", "其他"],
-};
-const BALANCE_WORDS = ["saldo", "balance", "sold", "баланс", "余额"];
-const MONEY_WORDS = ["soldi", "money", "bani", "fondi", "funds", "деньги", "钱"];
-const SPENT_QUERY_WORDS = ["quanto ho speso", "quanto ho pagato", "how much have i spent", "how much did i spend", "cat am cheltuit", "сколько я потратил", "我花了多少"];
-const EARNED_QUERY_WORDS = ["quanto ho guadagnato", "quanto ho ricevuto", "how much have i earned", "how much did i earn", "cat am castigat", "сколько я заработал", "我赚了多少"];
-const PERIOD_WORDS = {
-  today: ["oggi", "today", "azi", "сегодня", "今天"],
-  week: ["questa settimana", "this week", "saptamana", "на этой неделе", "这周"],
-  month: ["questo mese", "this month", "luna aceasta", "в этом месяце", "这个月"],
-  lastMonth: ["mese scorso", "last month", "luna trecuta", "в прошлом месяце", "上个月"],
-  year: ["quest'anno", "questanno", "this year", "anul acesta", "в этом году", "今年"],
-};
-
-function normalizeText(s) {
-  return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-}
-function matchAny(text, words) {
-  return words.some((w) => text.includes(normalizeText(w)));
-}
-// match esatto sulla parola intera (evita falsi positivi tipo "soldi" che contiene "sold")
-function matchWholeWord(text, word) {
-  return new RegExp(`(^|[^a-z0-9])${word}([^a-z0-9]|$)`).test(text);
-}
-function matchAnyWhole(text, words) {
-  return words.some((w) => matchWholeWord(text, normalizeText(w)));
-}
-// controlla se il testo contiene una delle parole insegnate esplicitamente dall'utente (es. "vinto" -> "entrata")
-function matchesCustomType(text, customTypeWords, type) {
-  if (!customTypeWords) return false;
-  return Object.entries(customTypeWords).some(([word, t]) => t === type && matchWholeWord(text, normalizeText(word)));
-}
-// riconosce comandi del tipo "parola = significato" (es. "vinto=guadagno") per insegnare nuove parole
-function parseTeachCommand(rawText) {
-  const m = rawText.match(/^\s*([^=]{1,40})=([^=]{1,60})\s*$/);
-  if (!m) return null;
-  const rawWord = m[1].trim();
-  const rawMeaning = m[2].trim();
-  if (!rawWord || !rawMeaning) return null;
-  const wordNorm = normalizeText(rawWord).trim();
-  const meaningNorm = normalizeText(rawMeaning).trim();
-  // la parola insegnata deve essere un termine semplice, senza numeri (max 3 parole)
-  if (!/^[a-z\u00e0-\u017e\u0400-\u04FF\u4e00-\u9fff\s]+$/.test(wordNorm)) return null;
-  if (wordNorm.split(/\s+/).length > 3) return null;
-  return { word: wordNorm, meaningNorm, meaningRaw: rawMeaning };
-}
-function detectCategory(text, categories, learnedTerms) {
-  for (const [id, c] of Object.entries(categories)) {
-    if (text.includes(normalizeText(c.label))) return id;
-  }
-  // parole imparate dalle scelte manuali precedenti dell'utente: hanno priorità sul dizionario generico
-  if (learnedTerms) {
-    for (const [word, catId] of Object.entries(learnedTerms)) {
-      if (categories[catId] && matchWholeWord(text, word)) return catId;
-    }
-  }
-  for (const [defId, syns] of Object.entries(CATEGORY_SYNONYMS)) {
-    if (syns.some((s) => text.includes(normalizeText(s)))) {
-      if (categories[defId]) return defId;
-      const found = Object.entries(categories).find(([id, c]) => normalizeText(c.label).includes(defId));
-      if (found) return found[0];
-    }
-  }
-  return null;
-}
-const GENERIC_STOP_WORDS = new Set([
-  "a", "di", "in", "il", "la", "lo", "le", "gli", "un", "una", "per", "con", "e", "o", "al", "dal", "del", "della", "sul", "nel", "che",
-  "the", "an", "to", "from", "of", "for", "and", "or", "on", "at",
-  "de", "din", "cu", "pentru", "si", "un", "o", "la",
-  "euro", "euros", "eur", "lei", "ron",
-]);
-function isKnownTriggerWord(word) {
-  return INCOME_WORDS.some((w) => word.startsWith(normalizeText(w))) || EXPENSE_WORDS.some((w) => word.startsWith(normalizeText(w)));
-}
-// estrae le parole "insegnabili" da un messaggio: quelle che restano dopo aver tolto
-// numeri, parole note (verbi entrata/uscita) e parole troppo generiche
-function extractLearnableWords(rawText) {
-  const norm = normalizeText(rawText).replace(NUM_REGEX, " ");
-  const words = norm.split(/[^a-z\u00e0-\u017e\u0400-\u04FF\u4e00-\u9fff]+/).filter(Boolean);
-  return words.filter((w) => w.length >= 2 && !GENERIC_STOP_WORDS.has(w) && !isKnownTriggerWord(w));
-}
-function detectPeriod(text) {
-  for (const [key, words] of Object.entries(PERIOD_WORDS)) {
-    if (matchAny(text, words)) return key;
-  }
-  return null;
-}
-function inPeriod(dateStr, period) {
-  if (!period) return true;
-  const d = new Date(dateStr + "T00:00:00");
-  const now = new Date();
-  if (period === "today") return dateStr === todayISO();
-  if (period === "week") {
-    const t0 = todayISO();
-    const { y, m, d: dd } = isoParts(t0);
-    const dow = new Date(Date.UTC(y, m - 1, dd)).getUTCDay(); // 0 = domenica
-    return dateStr >= addDaysISO(t0, -((dow + 6) % 7)); // la settimana comincia di lunedì e include la domenica
-  }
-  if (period === "month") return dateStr.slice(0, 7) === todayISO().slice(0, 7);
-  if (period === "lastMonth") {
-    const lm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    return dateStr.slice(0, 7) === `${lm.getFullYear()}-${pad2(lm.getMonth() + 1)}`;
-  }
-  if (period === "year") return dateStr.slice(0, 4) === todayISO().slice(0, 4);
-  return true;
-}
-
-
-// Divide un messaggio in più comandi quando l'utente ne descrive più di uno nella stessa
-// frase (es. "aggiungi €7 in trasporti e togli €2 da svago"). Ogni pezzo verrà poi
-// interpretato separatamente come una transazione a sé stante.
-function splitCompoundSegments(rawText) {
-  const parts = rawText.split(/\s+(?:e|and|și|si|и|和)\s+/i).map((s) => s.trim()).filter(Boolean);
-  return parts.length > 1 ? parts : null;
-}
-
-// Riconosce una singola transazione (importo + categoria + tipo) da un pezzo di testo.
-// Usata sia per i messaggi normali sia per ciascun pezzo di un messaggio composto.
-function parseTransactionOnly(rawText, account) {
-  const text = normalizeText(rawText.trim());
-  const numMatch = rawText.match(NUM_REGEX);
-  if (!numMatch) return { kind: "unrecognized" };
-  const amount = parseFloat(numMatch[1].replace(",", "."));
-  if (!amount || amount <= 0) return { kind: "unrecognized" };
-
-  let transactionType;
-  if (matchAny(text, INCOME_WORDS) || matchesCustomType(text, account.customTypeWords, "entrata")) transactionType = "entrata";
-  else if (matchAny(text, EXPENSE_WORDS) || matchesCustomType(text, account.customTypeWords, "spesa")) transactionType = "spesa";
-  else transactionType = "spesa"; // un importo "nudo" (es. "20 cibo") è quasi sempre una spesa
-
-  const catId = detectCategory(text, account.categories, account.learnedTerms);
-  const note = rawText.replace(NUM_REGEX, "").trim().slice(0, 60);
-
-  if (!catId) return { kind: "need_category", amount, transactionType, note };
-  return { kind: "transaction", amount, transactionType, category: catId, note };
-}
-
-// Riconosce il comando "Modifica saldo a [cifra]" (e equivalenti nelle altre lingue)
-// per impostare direttamente il saldo totale del conto, ricalcolando le categorie per percentuale.
-const SET_BALANCE_PATTERNS = [
-  /modifica\s+(?:il\s+)?saldo\s+a\s+([\d.,]+)/i,
-  /set\s+balance\s+to\s+([\d.,]+)/i,
-  /modific[ăa]\s+soldul\s+la\s+([\d.,]+)/i,
-  /измени(?:ть)?\s+баланс\s+на\s+([\d.,]+)/i,
-  /修改余额为\s*([\d.,]+)/i,
-];
-function matchSetBalanceCommand(rawText) {
-  for (const re of SET_BALANCE_PATTERNS) {
-    const m = rawText.match(re);
-    if (m) {
-      const val = parseFloat(m[1].replace(",", "."));
-      if (!isNaN(val) && val >= 0) return val;
-    }
-  }
-  return null;
-}
-
-// Riconosce frasi tipo "era 25 non 20" / "it was 25 not 20" / "correggi a 25" per correggere
-// SOLO L'IMPORTO dell'ultima operazione registrata (tipo e categoria restano quelli originali).
-// Come SET_BALANCE_PATTERNS: riconoscimento rigido di frasi comuni, non vera comprensione del
-// linguaggio - frasi più creative passano comunque dal fallback AI (che conosce la stessa idea).
-const CORRECT_LAST_PATTERNS = [
-  // "era/erano X" da solo è troppo generico (es. "c'era 25 euro nel portafoglio"):
-  // richiedo che vicino ci sia anche "non"/"invece di", come nell'esempio reale "erano 25 non 20".
-  /\b(?:era|erano)\s+([\d.,]+)\s*(?:€|eur)?\s*(?:e\s+)?(?:non|invece\s+di)\b/i,
-  /corregg\w*(?:\s+l['’]ultima)?(?:\s+(?:spesa|entrata|operazione|transazione))?\s*(?:a\s+)?([\d.,]+)/i,
-  /\bit\s+was\s+([\d.,]+)\s*(?:€|eur|\$)?\s*,?\s*not\b/i,
-  /\bcorrect\s+(?:that|it|the\s+last\s+(?:expense|income|transaction))?\s*to\s+([\d.,]+)/i,
-  /\b(?:a\s+fost|era)\s+([\d.,]+).*?(?:^|\s)(?:nu|în\s+loc)(?:\s|$)/i,
-  /corecteaz[ăa]\w*.*?([\d.,]+)/i,
-  /(?:^|\s)было\s+([\d.,]+).*?(?:^|\s)а\s+не(?:\s|$)/i,
-  /исправ\w*.*?([\d.,]+)/i,
-  /应该是\s*([\d.,]+).*?不是/,
-  /改成\s*([\d.,]+)/,
-  /纠正.*?([\d.,]+)/,
-];
-// "annulla" / "undo" / "annulla l'ultima spesa" ...: SOLO se il messaggio intero è il comando
-// (ancorato ^...$), così non scatta mai per sbaglio dentro una frase normale.
-// Niente \w per russo (in JS non copre il cirillico): uso intervalli espliciti.
-const UNDO_LAST_PATTERNS = [
-  /^\s*annulla(?:\s+(?:l['’]\s*)?(?:ultima|ultimo))?(?:\s+(?:spesa|entrata|operazione|transazione|movimento))?\s*[.!]*\s*$/i,
-  /^\s*(?:cancella|elimina|togli|rimuovi)\s+(?:l['’]\s*)?(?:ultima|ultimo)(?:\s+(?:spesa|entrata|operazione|transazione|movimento))?\s*[.!]*\s*$/i,
-  /^\s*undo(?:\s+(?:that|it|last|the\s+last))?(?:\s+(?:expense|income|transaction|operation))?\s*[.!]*\s*$/i,
-  /^\s*(?:cancel|delete|remove)\s+(?:the\s+)?last(?:\s+(?:expense|income|transaction|operation))?\s*[.!]*\s*$/i,
-  /^\s*anuleaz[ăa](?:\s+ultima)?(?:\s+(?:cheltuial[ăa]|venit|opera[țt]iune|tranzac[țt]ie))?\s*[.!]*\s*$/i,
-  /^\s*отмен[а-яё]*(?:\s+послед[а-яё]*)?(?:\s+(?:расход|доход|операци[а-яё]*|транзакци[а-яё]*))?\s*[.!]*\s*$/i,
-  /^\s*(?:撤销|撤回|取消)(?:上一笔|最后一笔|上一次)?(?:操作|交易|支出|收入)?\s*[。.!！]*\s*$/,
-];
-function matchUndoLastCommand(rawText) {
-  return UNDO_LAST_PATTERNS.some((re) => re.test(rawText));
-}
-
-function matchCorrectLastCommand(rawText) {
-  for (const re of CORRECT_LAST_PATTERNS) {
-    const m = rawText.match(re);
-    if (m) {
-      const val = parseFloat(m[1].replace(",", "."));
-      if (!isNaN(val) && val > 0) return val;
-    }
-  }
-  return null;
-}
-
-function localParseMessage(rawText, account, lang) {
-  const tr = T[lang] || T.it;
-  const text = normalizeText(rawText.trim());
-  if (!text) return { kind: "unrecognized" };
-
-  // 1) saldo (totale o di una categoria specifica)
-  const hasBalanceWord = matchAnyWhole(text, BALANCE_WORDS) || matchAnyWhole(text, MONEY_WORDS);
-  const asksHowMuch = text.includes("quant") || text.includes("what") || text.includes("care") || text.includes("qual") || matchWholeWord(text, "cat");
-  if (hasBalanceWord && asksHowMuch) {
-    const catId = detectCategory(text, account.categories, account.learnedTerms);
-    if (catId) {
-      return { kind: "answer", text: tr.categoryBalanceAnswer(account.categories[catId].balance, account.categories[catId].label, account.currency) };
-    }
-    return { kind: "answer", text: tr.balanceAnswer(account.name, account.totalBalance, account.currency) };
-  }
-
-  // 2) quanto ho speso/guadagnato...?
-  const isSpentQuery = matchAny(text, SPENT_QUERY_WORDS);
-  const isEarnedQuery = matchAny(text, EARNED_QUERY_WORDS);
-  if (isSpentQuery || isEarnedQuery) {
-    const period = detectPeriod(text);
-    const catId = detectCategory(text, account.categories, account.learnedTerms);
-    const type = isSpentQuery ? "spesa" : "entrata";
-    const total = account.transactions
-      .filter((tx) => tx.type === type)
-      .filter((tx) => inPeriod(tx.date, period))
-      .filter((tx) => !catId || normalizeText(tx.category) === normalizeText(account.categories[catId]?.label || ""))
-      .reduce((s, tx) => s + tx.amount, 0);
-    const periodLabel = period ? tr.periods[period] : tr.periods.total;
-    const catLabel = catId ? account.categories[catId].label : "";
-    return { kind: "answer", text: isSpentQuery ? tr.spentAnswer(catLabel, total, periodLabel, account.currency) : tr.earnedAnswer(catLabel, total, periodLabel, account.currency) };
-  }
-
-  // 3) registrazione transazione
-  return parseTransactionOnly(rawText, account);
-}
 
 export default function Finbar() {
   const [loading, setLoading] = useState(true);
@@ -1753,6 +624,7 @@ export default function Finbar() {
   const tourBudgetRef = useRef(null);
   const tourDuesRef = useRef(null);
   const tourNotifRef = useRef(null);
+  const tourLockRef = useRef(null);
   const tourChatInputRef = useRef(null);
   const tourHistoryRef = useRef(null);
   const [legalGateChecked, setLegalGateChecked] = useState(false);
@@ -1776,6 +648,7 @@ export default function Finbar() {
   const [highlightedCatId, setHighlightedCatId] = useState(null);
   const [showUndoConfirm, setShowUndoConfirm] = useState(false);
   const [showArchived, setShowArchived] = useState(false); // mostra i messaggi archiviati della chat
+  const [confirmDelArchived, setConfirmDelArchived] = useState(false); // primo tocco su "Elimina definitivamente"
   const [pushSupport, setPushSupport] = useState("ok"); // "ok" | "ios-install" | "unsupported"
   const [pushPermission, setPushPermission] = useState("default"); // permesso del browser
   const [pushOn, setPushOn] = useState(false); // questo dispositivo è iscritto alle notifiche
@@ -1897,7 +770,6 @@ export default function Finbar() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { setVoiceSupported(false); return; }
     const rec = new SR();
-    const STT_LANG = { it: "it-IT", en: "en-US", ro: "ro-RO", ru: "ru-RU", zh: "zh-CN" };
     rec.lang = STT_LANG[appLanguage] || "it-IT";
     rec.continuous = false;
     rec.interimResults = true;
@@ -2014,7 +886,7 @@ export default function Finbar() {
           if (!cancelled) setPushOn(false);
           return;
         }
-        await savePushSubscription(sub, { syncCode, language: appLanguage, hour: recapMinHour, recap: recapEnabled, hide: pushHide, accountId: activeId, dues: pushDues, budget: pushBudget });
+        await savePushSubscription(sub, { syncCode, language: pickLang(PUSH_LANGS, appLanguage), hour: recapMinHour, recap: recapEnabled, hide: pushHide, accountId: activeId, dues: pushDues, budget: pushBudget });
       } catch {}
     })();
     return () => { cancelled = true; };
@@ -2163,7 +1035,7 @@ export default function Finbar() {
     const today = todayISO();
     if (tipSeen[account.id] === today) return;
     const accountOffset = Math.max(0, Object.keys(accounts).indexOf(account.id));
-    const tipText = getDailyTip(appLanguage, new Date(), accountOffset);
+    const tipText = getDailyTip(pickLang(TIP_LANGS, appLanguage), new Date(), accountOffset);
     const msg = { role: "assistant", content: tipText, ts: Date.now(), accountId: account.id, kind: "tip" };
     persistChat([...messages, msg]);
     const nextSeen = { ...tipSeen, [account.id]: today };
@@ -2219,6 +1091,7 @@ export default function Finbar() {
     budget: tourBudgetRef,
     dues: tourDuesRef,
     notif: tourNotifRef,
+    lock: tourLockRef,
     chat: tourChatInputRef,
     history: tourHistoryRef,
   }[target]);
@@ -2244,6 +1117,9 @@ export default function Finbar() {
     } else if (step.target === "notif") {
       setShowSettings(true);
       setSettingsSection("notifications");
+    } else if (step.target === "lock") {
+      setShowSettings(true);
+      setSettingsSection("lock");
     } else if (step.target === "chat") {
       setShowSettings(false);
       setTab("chat");
@@ -2291,7 +1167,7 @@ export default function Finbar() {
     const measure = () => {
       const ref = getTourRef(step.target);
       if (ref && ref.current) {
-        if (["share", "budget", "dues", "notif"].includes(step.target) && ref.current.scrollIntoView) {
+        if (["share", "budget", "dues", "notif", "lock"].includes(step.target) && ref.current.scrollIntoView) {
           ref.current.scrollIntoView({ block: "center" });
           setTimeout(() => { if (ref.current) setTourRect(ref.current.getBoundingClientRect()); }, 90);
         } else {
@@ -2582,7 +1458,7 @@ export default function Finbar() {
         sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) });
         createdSub = sub;
       }
-      await savePushSubscription(sub, { syncCode, language: appLanguage, hour: recapMinHour, recap: recapEnabled, hide: pushHide, accountId: activeId, dues: pushDues, budget: pushBudget });
+      await savePushSubscription(sub, { syncCode, language: pickLang(PUSH_LANGS, appLanguage), hour: recapMinHour, recap: recapEnabled, hide: pushHide, accountId: activeId, dues: pushDues, budget: pushBudget });
       setPushOn(true);
       setShowPushIntro(false);
     } catch (e) {
@@ -2659,7 +1535,7 @@ export default function Finbar() {
   const exportHistoryCSV = () => {
     if (!account || account.transactions.length === 0) return;
     const tr = T[appLanguage] || T.it;
-    const useComma = appLanguage === "it" || appLanguage === "ro" || appLanguage === "ru";
+    const useComma = COMMA_DECIMAL_LANGS.includes(appLanguage);
     const headers = [ui.csvDate, ui.csvType, ui.csvCategory, ui.csvAmount, ui.csvCurrency, ui.csvNote];
     const escape = (v) => {
       const s = String(v ?? "");
@@ -2754,7 +1630,6 @@ export default function Finbar() {
     if (!("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text.replace(/[{}"[\]]/g, ""));
-    const TTS_LANG = { it: "it-IT", en: "en-US", ro: "ro-RO", ru: "ru-RU", zh: "zh-CN" };
     u.lang = TTS_LANG[appLanguage] || "it-IT";
     window.speechSynthesis.speak(u);
   };
@@ -2777,15 +1652,13 @@ export default function Finbar() {
     const teach = parseTeachCommand(text);
     if (teach) {
       const { word, meaningNorm, meaningRaw } = teach;
-      const incomeHints = ["entrata", "guadagno", "reddito", "income", "venit", "castig", "доход", "заработ", "收入", "赚"];
-      const expenseHints = ["spesa", "uscita", "expense", "cheltuial", "расход", "支出", "花"];
       let updatedAcc = null;
       let confirmMsg = null;
 
-      if (matchAny(meaningNorm, INCOME_WORDS) || incomeHints.some((h) => meaningNorm.includes(normalizeText(h)))) {
+      if (matchAny(meaningNorm, INCOME_WORDS) || INCOME_HINTS.some((h) => meaningNorm.includes(normalizeText(h)))) {
         updatedAcc = { ...account, customTypeWords: { ...(account.customTypeWords || {}), [word]: "entrata" } };
         confirmMsg = tr.wordTaughtType(word, tr.income);
-      } else if (matchAny(meaningNorm, EXPENSE_WORDS) || expenseHints.some((h) => meaningNorm.includes(normalizeText(h)))) {
+      } else if (matchAny(meaningNorm, EXPENSE_WORDS) || EXPENSE_HINTS.some((h) => meaningNorm.includes(normalizeText(h)))) {
         updatedAcc = { ...account, customTypeWords: { ...(account.customTypeWords || {}), [word]: "spesa" } };
         confirmMsg = tr.wordTaughtType(word, tr.expense);
       } else {
@@ -2994,7 +1867,7 @@ export default function Finbar() {
     setSending(true);
     setError(null);
     try {
-      const parsed = await scanReceiptWithTesseract(file, account, appLanguage);
+      const parsed = await scanReceiptWithTesseract(file, account, pickLang(OCR_LANGS, appLanguage));
       if (parsed.error) {
         await persistChat([...messages, { role: "assistant", content: `Non sono riuscito a leggere lo scontrino: ${parsed.error}`, ts: Date.now(), accountId: activeId }]);
       } else {
@@ -3032,6 +1905,13 @@ export default function Finbar() {
       return rest;
     }));
     setShowArchived(false);
+    setConfirmDelArchived(false);
+  };
+  // Elimina DAVVERO i messaggi archiviati del conto attivo (non si possono più recuperare).
+  const deleteArchived = () => {
+    persistChat(messages.filter((m) => !(m.accountId === activeId && m.archived)));
+    setShowArchived(false);
+    setConfirmDelArchived(false);
   };
 
   // Freccette di scorrimento: visibili solo mentre si scorre (spariscono dopo ~1,6 s di inattività).
@@ -3439,9 +2319,12 @@ export default function Finbar() {
                     <span style={{ display: "flex", alignItems: "center", gap: 6 }}><Archive size={13} /> {trUI.archivedBanner(archivedCount)}</span>
                     <span style={{ display: "flex", gap: 14 }}>
                       {showArchived && (
+                        <button onClick={() => (confirmDelArchived ? deleteArchived() : setConfirmDelArchived(true))} style={{ background: "none", border: "none", color: confirmDelArchived ? "#e5534b" : t.textMuted, cursor: "pointer", fontSize: fs(12), fontWeight: 600, padding: 0 }}>{confirmDelArchived ? trUI.archivedDeleteSure : trUI.archivedDelete}</button>
+                      )}
+                      {showArchived && (
                         <button onClick={restoreArchived} style={{ background: "none", border: "none", color: t.accent, cursor: "pointer", fontSize: fs(12), fontWeight: 600, padding: 0 }}>{trUI.archivedRestore}</button>
                       )}
-                      <button onClick={() => setShowArchived(!showArchived)} style={{ background: "none", border: "none", color: t.accent, cursor: "pointer", fontSize: fs(12), fontWeight: 600, padding: 0 }}>{showArchived ? trUI.archivedHide : trUI.archivedShow}</button>
+                      <button onClick={() => { setShowArchived(!showArchived); setConfirmDelArchived(false); }} style={{ background: "none", border: "none", color: t.accent, cursor: "pointer", fontSize: fs(12), fontWeight: 600, padding: 0 }}>{showArchived ? trUI.archivedHide : trUI.archivedShow}</button>
                     </span>
                   </div>
                 )}
@@ -3745,7 +2628,7 @@ export default function Finbar() {
       )}
 
       {!showLanguagePicker && showLegalGate && (() => {
-        const legal = LEGAL_TEXT[appLanguage] || LEGAL_TEXT.it;
+        const legal = LEGAL_TEXT[pickLang(LEGAL_LANGS, appLanguage)] || LEGAL_TEXT.it;
         const sections = legalGateTab === "privacy" ? legal.privacy : legal.terms;
         const sectionTitle = legalGateTab === "privacy" ? legal.privacyTitle : legal.termsTitle;
         return (
@@ -3796,7 +2679,7 @@ export default function Finbar() {
         const step = steps[tourStep];
         if (!step) return null;
         const isLast = tourStep === steps.length - 1;
-        const inSettingsCtx = ["sync", "pct", "share", "budget", "dues", "notif"].includes(step.target);
+        const inSettingsCtx = ["sync", "pct", "share", "budget", "dues", "notif", "lock"].includes(step.target);
         const r = tourRect;
         const pad = 6;
         const vw = window.innerWidth;
@@ -4316,10 +3199,12 @@ export default function Finbar() {
           )}
 
           {settingsSection === "lock" && account && (
+            <div ref={tourLockRef}>
             <LockSettings account={account} t={t} fs={fs} ui={ui}
               onSetLock={setAccountLock}
               onRemoveLock={() => removeAccountLock(account.id)}
               onLockNow={() => { setUnlockedId(null); setShowSettings(false); }} />
+            </div>
           )}
 
           {settingsSection === "tutorial" && account && (
@@ -4514,7 +3399,7 @@ export default function Finbar() {
           })()}
 
           {settingsSection === "legal" && (() => {
-            const legal = LEGAL_TEXT[appLanguage] || LEGAL_TEXT.it;
+            const legal = LEGAL_TEXT[pickLang(LEGAL_LANGS, appLanguage)] || LEGAL_TEXT.it;
             const sections = settingsLegalTab === "privacy" ? legal.privacy : legal.terms;
             const sectionTitle = settingsLegalTab === "privacy" ? legal.privacyTitle : legal.termsTitle;
             return (
