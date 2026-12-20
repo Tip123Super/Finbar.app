@@ -32,14 +32,14 @@ function normalizeSameLength(s) {
   }
   return out;
 }
-const DUE_TRIGGER_RE = /(?<![a-zа-я])(?:ricordami|ricordati|promemoria|avvisami|remind\s+me|reminder|amintes[a-z]*[\s-]*mi|reamintes[a-z]*[\s-]*mi|memento|recuerdame|recordatorio|avisame|lembre[\s-]*me|me\s+lembre|lembrete|avise[\s-]*me|me\s+avise|напомни(?:ть)?|напоминани[ея])(?![a-zа-я])|提醒/;
+const DUE_TRIGGER_RE = /(?<![a-zа-я])(?:ricordami|ricordati|promemoria|avvisami|remind\s+me|reminder|amintes[a-z]*[\s-]*mi|reamintes[a-z]*[\s-]*mi|memento|recuerdame|recordatorio|avisame|lembre[\s-]*me|me\s+lembre|lembrete|avise[\s-]*me|me\s+avise|напомни(?:ть)?|напоминани[ея])(?![a-zа-я])|提醒|リマインド|リマインダー|忘れないように|思い出させて|याद\s*दिला|रिमाइंडर/;
 const DUE_REPEAT_RES = [
-  ["weekly", /ogni\s+settimana|every\s+week|weekly|in\s+fiecare\s+saptamana|каждую\s+неделю|каждая\s+неделя|cada\s+semana|todas\s+las\s+semanas|semanalmente|toda\s+semana|todas\s+as\s+semanas|每周|每星期/],
-  ["monthly", /ogni\s+mese|every\s+month|monthly|in\s+fiecare\s+luna|каждый\s+месяц|каждого\s+месяца|каждыи\s+месяц|cada\s+mes|todos\s+los\s+meses|mensualmente|todo\s+mes|todos\s+os\s+meses|mensalmente|每月|每个月/],
-  ["yearly", /ogni\s+anno|every\s+year|yearly|annually|in\s+fiecare\s+an|каждый\s+год|каждого\s+года|каждыи\s+год|cada\s+ano|todos\s+los\s+anos|anualmente|todo\s+ano|todos\s+os\s+anos|每年/],
+  ["weekly", /ogni\s+settimana|every\s+week|weekly|in\s+fiecare\s+saptamana|каждую\s+неделю|каждая\s+неделя|cada\s+semana|todas\s+las\s+semanas|semanalmente|toda\s+semana|todas\s+as\s+semanas|हर\s+(?:हफ\u093c?्ते|सप्ताह)|साप्ताहिक|每周|每星期|毎週/],
+  ["monthly", /ogni\s+mese|every\s+month|monthly|in\s+fiecare\s+luna|каждый\s+месяц|каждого\s+месяца|каждыи\s+месяц|cada\s+mes|todos\s+los\s+meses|mensualmente|todo\s+mes|todos\s+os\s+meses|mensalmente|हर\s+(?:महीने|माह)|मासिक|每月|每个月|毎月/],
+  ["yearly", /ogni\s+anno|every\s+year|yearly|annually|in\s+fiecare\s+an|каждый\s+год|каждого\s+года|каждыи\s+год|cada\s+ano|todos\s+los\s+anos|anualmente|todo\s+ano|todos\s+os\s+anos|हर\s+(?:साल|वर्ष)|वार्षिक|每年|毎年/],
 ];
-const DUE_INCOME_RE = /(?<![a-zа-я])(?:incasso|incassare|incassero|riscuotere|ricevere|ricevo|mi\s+pagano|mi\s+devono|mi\s+arriva|stipendio|receive|get\s+paid|collect|income|salary|incasez|incasare|primesc|salariu|получить|получу|зарплат[а-я]*|поступлен[а-я]*|cobrar|cobro|recibir|recibo|me\s+pagan|me\s+deben|sueldo|nomina|salario|receber|recebo|me\s+pagam|me\s+devem)(?![a-zа-я])|收到|收入|工资|收款/;
-const DUE_CURRENCY = "(?:€|eur(?:os|o)?|usd|dollar(?:s|[ie])?|dolar(?:es)?|reais|r\\$|pesos?|\\$|£|gbp|lei|ron|mdl|руб[а-я]*|₽|евро|元|块|塊|¥|欧元|欧)";
+const DUE_INCOME_RE = /(?<![a-zа-я])(?:incasso|incassare|incassero|riscuotere|ricevere|ricevo|mi\s+pagano|mi\s+devono|mi\s+arriva|stipendio|receive|get\s+paid|collect|income|salary|incasez|incasare|primesc|salariu|получить|получу|зарплат[а-я]*|поступлен[а-я]*|cobrar|cobro|recibir|recibo|me\s+pagan|me\s+deben|sueldo|nomina|salario|receber|recebo|me\s+pagam|me\s+devem)(?![a-zа-я])|收到|收入|工资|收款|給料|もらう|もらえる|受け取|入金|収入|सैलरी|वेतन|तनख\u093c?्वाह|पगार|मिलेगा|मिलेंगे|मिलना|वसूल/;
+const DUE_CURRENCY = "(?:€|eur(?:os|o)?|usd|dollar(?:s|[ie])?|dolar(?:es)?|reais|r\\$|pesos?|\\$|£|gbp|lei|ron|mdl|руб[а-я]*|₽|евро|元|块|塊|¥|欧元|欧|円|रुपये|रुपए|रुपया|रु|₹)";
 
 // Cerca la data nel testo normalizzato. Ritorna { iso, rolled, start, end } oppure null.
 function dueFindDate(norm, todayISO) {
@@ -88,6 +88,14 @@ function dueFindDate(norm, todayISO) {
     const r = resolve(x[3] ? +x[3] : null, mon, +x[1], x.index, x.index + x[0].length);
     if (r) return r;
   }
+  // 5b) hindi: 23 नवंबर / 23 नवंबर 2026 (il "को" dopo non serve)
+  const HI_MONTHS = [[/^जनवरी$/, 1], [/^(?:फ\u093c?|\u095e)रवरी$/, 2], [/^मार्च$/, 3], [/^अप्रैल$|^अप्रेल$/, 4], [/^मई$/, 5], [/^जून$/, 6], [/^जुलाई$/, 7], [/^अगस्त$/, 8], [/^सित(?:ं|म्)बर$/, 9], [/^अक्(?:टू|तू)बर$/, 10], [/^नव(?:ं|म्)बर$/, 11], [/^दिस(?:ं|म्)बर$/, 12]];
+  for (const x of norm.matchAll(/(?<![0-9])(\d{1,2})\s*(?:तारीख\s*)?([\u0900-\u0963\u0966-\u097f]{3,})(?:\s*,?\s*(20\d{2})(?![0-9]))?/g)) {
+    const hm = HI_MONTHS.find(([re]) => re.test(x[2]));
+    if (!hm) continue;
+    const r = resolve(x[3] ? +x[3] : null, hm[1], +x[1], x.index, x.index + x[0].length);
+    if (r) return r;
+  }
   // 6) November 23 / Nov 23rd, 2026
   for (const x of norm.matchAll(/(?<![a-zа-яё])([a-zа-яё]{3,})\s*(\d{1,2})(?:st|nd|rd|th)?(?![0-9a-zа-яё])(?:\s*,?\s*(20\d{2})(?![0-9]))?/g)) {
     const mon = dueMonthOf(x[1]);
@@ -100,12 +108,12 @@ function dueFindDate(norm, todayISO) {
     const x = norm.match(re);
     return x ? { iso: addDaysISO(todayISO, days), rolled: false, start: x.index, end: x.index + x[0].length } : null;
   };
-  m = norm.match(/(?<![a-zа-я])(?:tra|fra|in|peste|через|en|dentro\s+de|em|daqui\s+a)\s+(\d{1,3})\s*(?:giorni|giorno|days?|zile|zi|дней|днеи|дня|день|dias?)(?![a-zа-я])|(\d{1,3})\s*天[后後]/);
-  if (m) return { iso: addDaysISO(todayISO, +(m[1] || m[2])), rolled: false, start: m.index, end: m.index + m[0].length };
+  m = norm.match(/(?<![a-zа-я])(?:tra|fra|in|peste|через|en|dentro\s+de|em|daqui\s+a)\s+(\d{1,3})\s*(?:giorni|giorno|days?|zile|zi|дней|днеи|дня|день|dias?)(?![a-zа-я])|(\d{1,3})\s*[天日][后後]|(\d{1,3})\s*दिन\s*(?:बाद|में)/);
+  if (m) return { iso: addDaysISO(todayISO, +(m[1] || m[2] || m[3])), rolled: false, start: m.index, end: m.index + m[0].length };
   return (
-    rel(/(?<![a-zа-я])(?:dopodomani|day\s+after\s+tomorrow|poimaine|послезавтра|pasado\s+manana|depois\s+de\s+amanha)(?![a-zа-я])|后天|後天/, 2) ||
-    rel(/(?<![a-zа-я])(?:domani|tomorrow|maine|завтра|manana|amanha)(?![a-zа-я])|明天|明日/, 1) ||
-    rel(/(?<![a-zа-я])(?:oggi|today|azi|сегодня|hoy|hoje)(?![a-zа-я])|今天|今日/, 0)
+    rel(/(?<![a-zа-я])(?:dopodomani|day\s+after\s+tomorrow|poimaine|послезавтра|pasado\s+manana|depois\s+de\s+amanha)(?![a-zа-я])|后天|後天|明後日|明后日|(?<![\u0900-\u097f])परसों(?![\u0900-\u097f])/, 2) ||
+    rel(/(?<![a-zа-я])(?:domani|tomorrow|maine|завтра|manana|amanha)(?![a-zа-я])|明天|明日|(?<![\u0900-\u097f])कल(?![\u0900-\u097f])/, 1) ||
+    rel(/(?<![a-zа-я])(?:oggi|today|azi|сегодня|hoy|hoje)(?![a-zа-я])|今天|今日|(?<![\u0900-\u097f])आज(?![\u0900-\u097f])/, 0)
   );
 }
 // Importo: preferisce il numero vicino a un simbolo/parola di valuta; gestisce 1.200,50 e 1,200.50.
@@ -138,14 +146,14 @@ const DUE_FILLER_ANY = new Set([
   "ricordami", "ricordati", "promemoria", "avvisami", "che", "devo", "dobbiamo", "dovro", "pagare", "pago", "euro", "eur", "euros",
   "remind", "me", "that", "need", "needs", "must", "have", "pay", "should", "usd", "ca", "sa", "trebuie", "platesc", "lei", "ron",
   "напомни", "мне", "надо", "нужно", "что", "заплатить", "оплатить",
-  "recuerdame", "recuerda", "recordatorio", "avisame", "que", "debo", "tengo", "pagar", "lembre", "lembreme", "lembrete", "avise", "aviseme", "preciso", "tenho", "reais", "cobrar", "cobro", "recibir", "receber", "recebo",
+  "recuerdame", "recuerda", "recordatorio", "avisame", "que", "debo", "tengo", "pagar", "lembre", "lembreme", "lembrete", "avise", "aviseme", "preciso", "tenho", "reais", "मुझे", "मैं", "याद", "दिलाना", "दिलाएं", "दिला", "ना", "मिलेगी", "मिलेगा", "मिलेंगे", "मिलना", "करना", "करनी", "भरना", "भरनी", "भरने", "देना", "देने", "चुकाना", "चुकाने", "है", "हैं", "होगा", "होंगे", "रिमाइंडर", "भुगतान", "रुपये", "रुपए", "रुपया", "रु", "cobrar", "cobro", "recibir", "receber", "recebo",
 ]);
 const DUE_FILLER_EDGE = new Set([
   "il", "lo", "la", "le", "i", "gli", "l", "un", "una", "uno", "di", "del", "dello", "della", "dei", "a", "al", "alla", "da", "per", "entro", "in", "su", "e",
   "the", "an", "to", "for", "on", "by", "of", "and", "pe", "de", "din", "pentru", "si", "за", "на", "в", "до", "к", "по", "и",
-  "el", "los", "las", "unos", "unas", "al", "para", "por", "en", "y", "o", "dia", "os", "as", "um", "uma", "do", "dos", "das", "no", "na", "ao", "em", "pelo",
+  "el", "los", "las", "unos", "unas", "al", "para", "por", "en", "y", "o", "dia", "को", "के", "का", "की", "में", "से", "पर", "तक", "लिए", "os", "as", "um", "uma", "do", "dos", "das", "no", "na", "ao", "em", "pelo",
 ]);
-const DUE_DEFAULT_LABEL = { it: "Scadenza", en: "Due payment", ro: "Scadență", ru: "Платёж", zh: "到期付款", es: "Vencimiento", pt: "Vencimento" };
+const DUE_DEFAULT_LABEL = { it: "Scadenza", en: "Due payment", ro: "Scadență", ru: "Платёж", zh: "到期付款", es: "Vencimiento", pt: "Vencimento", ja: "支払い期限", hi: "भुगतान की तारीख" };
 function dueExtractLabel(rawWork, normWork, lang) {
   let text = rawWork;
   // dopo "per" / "for" / "pentru" / "за" c'è l'oggetto del pagamento
@@ -154,13 +162,21 @@ function dueExtractLabel(rawWork, normWork, lang) {
     const after = text.slice(kw.index + kw[0].length);
     if (after.trim().length >= 2) text = after;
   }
-  const clean = (w) => normalizeText(w).replace(/[^a-zа-яё0-9']/g, "");
+  const clean = (w) => normalizeText(w).replace(/[^a-zа-яё0-9'\u0900-\u0963\u0966-\u097f]/g, "");
   let toks = text.split(/\s+/).filter(Boolean).filter((w) => !DUE_FILLER_ANY.has(clean(w)));
   while (toks.length && DUE_FILLER_EDGE.has(clean(toks[0]))) toks.shift();
   while (toks.length && DUE_FILLER_EDGE.has(clean(toks[toks.length - 1]))) toks.pop();
   let label = toks.join(" ");
   label = label.replace(/提醒我?|需要|我|要|得|付款|支付|付|请|把|块|塊|欧元|元|欧/g, "");
-  label = label.replace(/^(?:l|un|dell|all|dall|sull|nell|d)['’]\s*/i, "").replace(/^[\s,.;:!?\-–]+|[\s,.;:!?\-–]+$/g, "");
+  // giapponese: via i verbi di pagamento/incasso e le formule di promemoria, poi i frammenti rimasti da soli
+  // (particelle, "して") e le particelle ai bordi ("保険料を" → "保険料")
+  label = label.replace(/(?:を)?(?:支払う|支払い|払う|払い|払わ(?:なきゃ|ないと|なければ(?:いけない|ならない)?)|納める|もらう|もらえる|受け取る|受け取り|入金される?)(?:の|こと)?/g, "").replace(/リマインド(?:して(?:ください)?)?|リマインダー|思い出させて|忘れないように|ください/g, "").replace(/来年|再来年|今年/g, "");
+  if (/[ぁ-んァ-ヶ一-龥]/.test(label)) {
+    label = label.split(/\s+/).filter((w) => w && !/^[をにのはがでと、。]*(?:して|ください)?$/.test(w)).join(" ")
+      .replace(/([ぁ-んァ-ヶ一-龥ー])\s+(?=[ぁ-んァ-ヶ一-龥ー])/g, "$1")
+      .replace(/^[をにのはがでと、。\s]+|[をにのはがでと、。\s]+$/g, "");
+  }
+  label = label.replace(/^(?:l|un|dell|all|dall|sull|nell|d)['’]\s*/i, "").replace(/^[\s,.;:!?\-–।]+|[\s,.;:!?\-–।]+$/g, "");
   if (!label) return DUE_DEFAULT_LABEL[lang] || DUE_DEFAULT_LABEL.it;
   label = label.slice(0, 60);
   return label.charAt(0).toUpperCase() + label.slice(1);
@@ -205,6 +221,8 @@ const DUE_LIST_PATTERNS = [
   /^(?:какие\s+)?(?:у\s+меня\s+)?(?:предстоящие\s+|ближайшие\s+|мои\s+)?(?:платежи|сроки|напоминания)(?:\s+у\s+меня)?\s*[?.!]*$/,
   /^[¿¡]?\s*(?:cuales|que|muestrame|muestra|dime|lista)?\s*(?:mis\s+)?(?:proximos\s+)?(?:vencimientos|pagos\s+pendientes|pagos|deudas)(?:\s+tengo)?\s*[?.!]*$/,
   /^(?:quais|que|mostre|mostra|liste|diga)?\s*(?:me\s+)?(?:os\s+)?(?:meus\s+)?(?:proximos\s+)?(?:vencimentos|pagamentos\s+pendentes|pagamentos|dividas)(?:\s+eu\s+tenho|\s+tenho)?\s*[?.!]*$/,
+  /^(?:मेरे|मेरी|आगामी|आने\s*वाले|आने\s*वाली|कौन\s*से|कौन\s*सी)?\s*(?:आगामी\s*)?(?:भुगतान|देय|बकाया|रिमाइंडर)(?:\s*(?:तिथियां|तिथियाँ|तारीखें|सूची|लिस्ट|बाकी|दिखाओ|दिखाएं|बताओ|क्या|हैं|है))*\s*[?।.!]*$/,
+  /^(?:私の|今後の|これからの|直近の|近日中の)?(?:(?:支払い|支払|期限|リマインダー)の?)+(?:一覧|リスト)?(?:は|を見せて|を教えて|を表示して?)?[？?。.!！]*$/,
   /^(?:我的|查看|显示)?(?:近期|即将)?(?:到期|待付款|待付)(?:的)?(?:款项|付款|账单|事项|提醒)?(?:有哪些|是什么)?\s*[？?。.!！]*$/,
 ];
 function matchDueListCommand(rawText) {
@@ -231,6 +249,23 @@ const RE_SUB_C = new RegExp(`(?<![\\d.,])(\\d+(?:[.,]\\d+)?)\\s*(?:de\\s+)?(?:${
 const RE_SUB_PENCE = /(?<![\d.,\p{L}])(\d{1,3})p(?![\p{L}\p{N}])/giu;
 function normalizeSubunits(text, currencyCode) {
   let t = String(text || "");
+  // cifre a larghezza intera (１５００ → 1500): le tastiere giapponesi e cinesi le producono spesso
+  t = t.replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966)).replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0)).replace(/(\d)．(\d)/g, "$1.$2");
+  // raggruppamento indiano delle cifre: "1,00,000" (un lakh) / "12,50,000" → numero semplice
+  t = t.replace(/(?<![\d.,])[1-9]\d?(?:,\d{2})+,\d{3}(?!\d)/g, (m) => m.replace(/,/g, ""));
+  // separatori delle migliaia: "2,500" / "1.500" / "1.234,56" / "1,234.56" → numero semplice
+  // (i soldi hanno al massimo 2 decimali: 3 cifre dopo il separatore sono migliaia, non decimali)
+  t = t.replace(/(?<![\d.,])[1-9]\d{0,2}(?:\.\d{3})+,\d{1,2}(?!\d)/g, (m) => m.replace(/\./g, "").replace(",", "."));
+  t = t.replace(/(?<![\d.,])[1-9]\d{0,2}(?:,\d{3})+\.\d{1,2}(?!\d)/g, (m) => m.replace(/,/g, ""));
+  t = t.replace(/(?<![\d.,])[1-9]\d{0,2}(?:[.,]\d{3})+(?!\d|[.,]\d)/g, (m) => m.replace(/[.,]/g, ""));
+  // hindi: डेढ़ = 1,5; ढाई = 2,5; poi लाख = 100 000, हज़ार = 1 000, करोड़ = 10 000 000 ("2 लाख 50 हज़ार रुपये" → 250000)
+  t = t.replace(/डे(?:ढ\u093c?|\u095d)/g, "1.5").replace(/ढाई/g, "2.5");
+  t = t.replace(/(\d+(?:\.\d+)?)\s*लाख(?:\s*(\d+)\s*ह(?:ज\u093c?|\u095b)ार)?(?:\s*(\d+))?/g, (_m, a, b, c) => String(Math.round(+a * 100000 + (b ? +b * 1000 : 0) + (c ? +c : 0))));
+  t = t.replace(/(\d+(?:\.\d+)?)\s*ह(?:ज\u093c?|\u095b)ार(?:\s*(\d+))?/g, (_m, a, c) => String(Math.round(+a * 1000 + (c ? +c : 0))));
+  t = t.replace(/(\d+(?:\.\d+)?)\s*करो(?:ड\u093c?|\u095c)/g, (_m, a) => String(Math.round(+a * 10000000)));
+  // 万 = 10 000 e 千 = 1 000 (giapponese e cinese): "3万円" → "30000円", "1万5千円" → "15000円"
+  t = t.replace(/(\d+(?:\.\d+)?)\s*万(?:\s*(\d+)\s*千)?(?:\s*(\d+))?/g, (_m, a, b, c) => String(Math.round(+a * 10000 + (b ? +b * 1000 : 0) + (c ? +c : 0))));
+  t = t.replace(/(\d+(?:\.\d+)?)\s*千(?!米)(?:\s*(\d+))?/g, (_m, a, c) => String(Math.round(+a * 1000 + (c ? +c : 0))));
   // cinese: 元/块 + 角/毛 (decimi) + 分 (centesimi)
   t = t.replace(/(\d+)\s*(?:元|块钱?|圆)\s*(\d)\s*(?:角|毛)(?:\s*(\d)\s*分)?/gu, (_m, a, b, c) => fmtSub(+a + +b / 10 + (c ? +c / 100 : 0)));
   t = t.replace(/(\d+)\s*(?:元|块钱?|圆)\s*(\d{1,2})\s*分/gu, (_m, a, b) => fmtSub(+a + +b / 100));
@@ -251,8 +286,11 @@ const INCOME_WORDS = [
   "заработал", "заработала", "получил", "получила", "доход", "добав", "депозит", "зарплата", "выиграл", "выиграла",
   "赚了", "收到", "收入", "添加", "存入", "工资", "赢了",
   // spagnolo e portoghese (NON "ingres": in portoghese «ingresso» è un biglietto; NON "receita": è anche la ricetta/prescrizione)
+  "稼い", "稼ぎ", "もらっ", "もらいま", "受け取", "収入", "入金", "給料", "給与", "ボーナス", "お小遣い", "報酬",
   "gane", "he ganado", "ganancia", "recibi", "recibido", "cobre", "ingreso", "ingresad", "ingrese", "sueldo", "salario", "nomina", "paguita", "me pagaron", "anad", "agreg", "adicion",
   "ganhei", "ganho", "ganhamos", "recebi", "recebido", "mesada", "rendimento",
+  // hindi (NON "आय": «आयकर» è l'imposta sul reddito, quindi una spesa)
+  "कमाए", "कमाया", "कमाई", "आमदनी", "प्राप्त", "वेतन", "सैलरी", "तनख्वाह", "पगार", "जमा", "मिले", "मिला", "मिली", "जीते", "जीता", "बोनस",
 ];
 const EXPENSE_WORDS = [
   "spes", "pagat", "tolt", "togli", "rimuov", "sottra", "uscita", "uscite", "comprat", "acquistat", "costat",
@@ -260,32 +298,34 @@ const EXPENSE_WORDS = [
   "cheltuit", "platit", "cumparat", "scade", "scoate", "cheltuial",
   "потратил", "потратила", "заплатил", "заплатила", "купил", "купила", "убрать", "расход",
   "花了", "支付", "买了", "删除", "支出",
+  "使っ", "使いま", "払っ", "払いま", "支払", "買っ", "買いま", "購入", "支出", "出費",
   "gast", "pague", "pagado", "pagamos", "compr", "adquiri", "salida", "egreso", "quit", "retire",
   "paguei", "despes", "retirei",
+  "खर्च", "खरीद", "भुगतान", "चुकाए", "चुकाया", "चुकाई", "अदा", "भरा",
 ];
 const CATEGORY_SYNONYMS = {
-  cibo: ["cibo", "alimentar", "spesa alimentare", "food", "grocer", "mancare", "restaurant", "ristorante", "supermerc", "=super", "comida", "alimentac", "almuerz", "almoc", "mercado", "panaderia", "padaria", "lanche", "еда", "продукты", "食物", "餐饮", "超市"],
-  casa: ["casa", "affitto", "bollet", "house", "rent", "utilit", "=bill", "=bills", "chirie", "factur", "fatura", "alquiler", "aluguel", "hipoteca", "hogar", "vivienda", "moradia", "condominio", "electricidad", "eletricidade", "=agua", "=luz", "дом", "аренда", "счета", "房租", "账单"],
-  trasporti: ["trasport", "benzina", "treno", "autobus", "transport", "bus", "train", "fuel", "=gas", "tren", "combustibil", "metrou", "metro", "taxi", "uber", "gasolina", "combustible", "combustivel", "onibus", "pasaje", "passagem", "peaje", "pedagio", "estacionamiento", "estacionamento", "colectivo", "subte", "=trem", "транспорт", "бензин", "交通", "汽油", "公交"],
-  svago: ["svago", "divertiment", "cinema", "shopping", "hobby", "=fun", "entertainment", "distrac", "joc", "gioc", "ocio", "diversion", "diversao", "lazer", "=cine", "pelicula", "filme", "fiesta", "festa", "juego", "jogo", "compras", "развлечения", "娱乐"],
-  salute: ["salute", "farmacia", "medico", "health", "pharmac", "doctor", "sanatate", "farmacie", "medic", "salud", "saude", "dentista", "hospital", "remedio", "здоровье", "аптека", "健康", "药店"],
-  risparmi: ["risparmi", "saving", "economii", "risparmio", "ahorr", "poupan", "economias", "сбережения", "储蓄"],
-  altro: ["altro", "varie", "other", "misc", "altele", "otro", "outro", "varios", "diversos", "другое", "其他"],
+  cibo: ["cibo", "alimentar", "spesa alimentare", "food", "grocer", "mancare", "restaurant", "ristorante", "supermerc", "खाना", "खाने", "भोजन", "राशन", "किराना", "सब्जी", "रेस्तरां", "रेस्टोरेंट", "नाश्ता", "दूध", "चाय", "कैफे", "स्विगी", "जोमैटो", "ज़ोमैटो", "食費", "食べ", "ランチ", "ディナー", "朝食", "昼食", "夕食", "外食", "スーパー", "コンビニ", "レストラン", "カフェ", "食料", "食品", "=super", "comida", "alimentac", "almuerz", "almoc", "mercado", "panaderia", "padaria", "lanche", "еда", "продукты", "食物", "餐饮", "超市"],
+  casa: ["casa", "affitto", "bollet", "house", "rent", "utilit", "=bill", "=bills", "मकान", "घर का किराया", "बिजली", "रेंट", "पानी का बिल", "गैस", "इंटरनेट", "वाईफाई", "मेंटेनेंस", "रखरखाव", "सोसाइटी", "家賃", "光熱費", "電気代", "ガス代", "水道代", "住居", "住宅", "管理費", "chirie", "factur", "fatura", "alquiler", "aluguel", "hipoteca", "hogar", "vivienda", "moradia", "condominio", "electricidad", "eletricidade", "=agua", "=luz", "дом", "аренда", "счета", "房租", "账单"],
+  trasporti: ["trasport", "benzina", "treno", "autobus", "transport", "bus", "train", "fuel", "=gas", "tren", "combustibil", "metrou", "metro", "taxi", "uber", "यातायात", "परिवहन", "पेट्रोल", "डीजल", "डीज़ल", "ऑटो", "टैक्सी", "उबर", "ओला", "मेट्रो", "रेल", "ट्रेन", "बस का", "बस से", "बस टिकट", "फास्टैग", "टोल", "पार्किंग", "सीएनजी", "बाइक", "कैब", "फ्लाइट", "交通", "電車", "バス", "タクシー", "ガソリン", "駐車", "高速", "新幹線", "地下鉄", "切符", "定期", "gasolina", "combustible", "combustivel", "onibus", "pasaje", "passagem", "peaje", "pedagio", "estacionamiento", "estacionamento", "colectivo", "subte", "=trem", "транспорт", "бензин", "交通", "汽油", "公交"],
+  svago: ["svago", "divertiment", "cinema", "shopping", "hobby", "=fun", "मनोरंजन", "फिल्म", "फ़िल्म", "सिनेमा", "मूवी", "गेम", "शॉपिंग", "घूमना", "घूमने", "सैर", "छुट्टी", "पार्टी", "पिकनिक", "नेटफ्लिक्स", "शौक", "娯楽", "遊び", "映画", "趣味", "ゲーム", "ショッピング", "旅行", "飲み会", "カラオケ", "レジャー", "entertainment", "distrac", "joc", "gioc", "ocio", "diversion", "diversao", "lazer", "=cine", "pelicula", "filme", "fiesta", "festa", "juego", "jogo", "compras", "развлечения", "娱乐"],
+  salute: ["salute", "farmacia", "medico", "health", "pharmac", "doctor", "sanatate", "farmacie", "medic", "स्वास्थ्य", "दवा", "अस्पताल", "डॉक्टर", "इलाज", "फार्मेसी", "मेडिकल", "क्लिनिक", "चश्मा", "医療", "病院", "薬", "薬局", "歯医者", "健康", "ドラッグストア", "salud", "saude", "dentista", "hospital", "remedio", "здоровье", "аптека", "健康", "药店"],
+  risparmi: ["risparmi", "saving", "economii", "risparmio", "बचत", "सेविंग", "निवेश", "एसआईपी", "म्यूचुअल फंड", "貯金", "貯蓄", "積立", "ahorr", "poupan", "economias", "сбережения", "储蓄"],
+  altro: ["altro", "varie", "other", "misc", "altele", "अन्य", "विविध", "その他", "雑費", "諸経費", "otro", "outro", "varios", "diversos", "другое", "其他"],
 };
-const BALANCE_WORDS = ["saldo", "balance", "sold", "баланс", "余额"];
-const MONEY_WORDS = ["soldi", "money", "bani", "fondi", "funds", "деньги", "钱", "dinero", "dinheiro", "plata", "fondos", "fundos"];
-const SPENT_QUERY_WORDS = ["quanto ho speso", "quanto ho pagato", "how much have i spent", "how much did i spend", "cat am cheltuit", "сколько я потратил", "我花了多少", "cuanto he gastado", "cuanto gaste", "cuanto he pagado", "cuanto pague", "quanto gastei", "quanto eu gastei", "quanto paguei", "quanto gastamos"];
-const EARNED_QUERY_WORDS = ["quanto ho guadagnato", "quanto ho ricevuto", "how much have i earned", "how much did i earn", "cat am castigat", "сколько я заработал", "我赚了多少", "cuanto he ganado", "cuanto gane", "cuanto he recibido", "cuanto recibi", "quanto ganhei", "quanto eu ganhei", "quanto recebi"];
+const BALANCE_WORDS = ["saldo", "balance", "sold", "баланс", "余额", "残高", "残り", "残って", "बैलेंस", "शेष"];
+const MONEY_WORDS = ["soldi", "money", "bani", "fondi", "funds", "деньги", "钱", "dinero", "dinheiro", "plata", "fondos", "fundos", "所持金", "手持ち", "पैसे", "पैसा"];
+const SPENT_QUERY_WORDS = ["quanto ho speso", "quanto ho pagato", "how much have i spent", "how much did i spend", "cat am cheltuit", "сколько я потратил", "我花了多少", "cuanto he gastado", "cuanto gaste", "cuanto he pagado", "cuanto pague", "quanto gastei", "quanto eu gastei", "quanto paguei", "quanto gastamos", "quanti soldi ho speso", "cuanto dinero he gastado", "cuanto dinero gaste", "quanto dinheiro gastei", "いくら使っ", "いくら払っ", "いくら使いま", "どれくらい使っ", "どのくらい使っ", "どれぐらい使っ", "どのぐらい使っ", "कितना खर्च", "कितने रुपये खर्च", "कितने पैसे खर्च", "कितना खरीद"];
+const EARNED_QUERY_WORDS = ["quanto ho guadagnato", "quanto ho ricevuto", "how much have i earned", "how much did i earn", "cat am castigat", "сколько я заработал", "我赚了多少", "cuanto he ganado", "cuanto gane", "cuanto he recibido", "cuanto recibi", "quanto ganhei", "quanto eu ganhei", "quanto recebi", "quanti soldi ho guadagnato", "cuanto dinero he ganado", "cuanto dinero gane", "quanto dinheiro ganhei", "いくら稼い", "いくらもらっ", "いくら受け取", "どれくらい稼い", "どのくらい稼い", "कितना कमाया", "कितने रुपये कमाए", "कितने पैसे कमाए", "कितनी कमाई", "कितनी आमदनी"];
 const PERIOD_WORDS = {
-  today: ["oggi", "today", "azi", "сегодня", "今天", "hoy", "hoje"],
-  week: ["questa settimana", "this week", "saptamana", "на этой неделе", "这周", "esta semana", "essa semana"],
-  month: ["questo mese", "this month", "luna aceasta", "в этом месяце", "这个月", "este mes", "esse mes"],
-  lastMonth: ["mese scorso", "last month", "luna trecuta", "в прошлом месяце", "上个月", "mes pasado", "mes passado"],
-  year: ["quest'anno", "questanno", "this year", "anul acesta", "в этом году", "今年", "este ano", "esse ano"],
+  today: ["oggi", "today", "azi", "сегодня", "今天", "hoy", "hoje", "今日", "आज"],
+  week: ["questa settimana", "this week", "saptamana", "на этой неделе", "这周", "esta semana", "essa semana", "今週", "इस हफ्ते", "इस सप्ताह"],
+  month: ["questo mese", "this month", "luna aceasta", "в этом месяце", "这个月", "este mes", "esse mes", "今月", "इस महीने", "इस माह"],
+  lastMonth: ["mese scorso", "last month", "luna trecuta", "в прошлом месяце", "上个月", "mes pasado", "mes passado", "先月", "पिछले महीने", "पिछले माह"],
+  year: ["quest'anno", "questanno", "this year", "anul acesta", "в этом году", "今年", "este ano", "esse ano", "इस साल", "इस वर्ष"],
 };
 
 function normalizeText(s) {
-  return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC");
 }
 function matchAny(text, words) {
   return words.some((w) => text.includes(normalizeText(w)));
@@ -312,7 +352,7 @@ function parseTeachCommand(rawText) {
   const wordNorm = normalizeText(rawWord).trim();
   const meaningNorm = normalizeText(rawMeaning).trim();
   // la parola insegnata deve essere un termine semplice, senza numeri (max 3 parole)
-  if (!/^[a-z\u00e0-\u017e\u0400-\u04FF\u4e00-\u9fff\s]+$/.test(wordNorm)) return null;
+  if (!/^[a-z\u00e0-\u017e\u0400-\u04FF\u0900-\u097f\u3040-\u30ff\u4e00-\u9fff\s]+$/.test(wordNorm)) return null;
   if (wordNorm.split(/\s+/).length > 3) return null;
   return { word: wordNorm, meaningNorm, meaningRaw: rawMeaning };
 }
@@ -342,6 +382,7 @@ const GENERIC_STOP_WORDS = new Set([
   "de", "din", "cu", "pentru", "si", "un", "o", "la",
   "euro", "euros", "eur", "lei", "ron",
   "el", "los", "las", "unos", "unas", "del", "para", "por", "en", "y", "os", "as", "um", "uma", "do", "dos", "das", "no", "na", "em", "com",
+  "का", "की", "के", "को", "में", "से", "पर", "और", "है", "हैं", "था", "थी", "ने", "मैंने", "मुझे", "एक", "रुपये", "रुपए", "रु", "किए", "किया", "लिए", "भी", "तो",
 ]);
 function isKnownTriggerWord(word) {
   return INCOME_WORDS.some((w) => word.startsWith(normalizeText(w))) || EXPENSE_WORDS.some((w) => word.startsWith(normalizeText(w)));
@@ -350,7 +391,7 @@ function isKnownTriggerWord(word) {
 // numeri, parole note (verbi entrata/uscita) e parole troppo generiche
 function extractLearnableWords(rawText) {
   const norm = normalizeText(rawText).replace(NUM_REGEX, " ");
-  const words = norm.split(/[^a-z\u00e0-\u017e\u0400-\u04FF\u4e00-\u9fff]+/).filter(Boolean);
+  const words = norm.split(/[^a-z\u00e0-\u017e\u0400-\u04FF\u0900-\u097f\u3040-\u30ff\u4e00-\u9fff]+/).filter(Boolean);
   return words.filter((w) => w.length >= 2 && !GENERIC_STOP_WORDS.has(w) && !isKnownTriggerWord(w));
 }
 function detectPeriod(text) {
@@ -384,7 +425,7 @@ function inPeriod(dateStr, period) {
 // frase (es. "aggiungi €7 in trasporti e togli €2 da svago"). Ogni pezzo verrà poi
 // interpretato separatamente come una transazione a sé stante.
 function splitCompoundSegments(rawText) {
-  const parts = rawText.split(/\s+(?:e|and|și|si|y|и|和)\s+/i).map((s) => s.trim()).filter(Boolean);
+  const parts = rawText.split(/\s+(?:e|and|și|si|y|и|和|और)\s+/i).map((s) => s.trim()).filter(Boolean);
   return parts.length > 1 ? parts : null;
 }
 
@@ -419,6 +460,8 @@ const SET_BALANCE_PATTERNS = [
   /修改余额为\s*([\d.,]+)/i,
   /(?:modificar|cambiar|establecer)\s+(?:el\s+)?saldo\s+(?:a|en)\s+([\d.,]+)/i,
   /(?:alterar|modificar|mudar|definir)\s+(?:o\s+)?saldo\s+(?:para|em)\s+([\d.,]+)/i,
+  /残高を?\s*([\d.,]+)\s*円?\s*(?:に|へ|と)?\s*(?:変更|修正|設定|セット|更新)/,
+  /(?:बैलेंस|शेष\s*राशि)\s*(?:को\s*)?(?:₹\s*)?([\d.,]+)\s*(?:रुपये|रुपए|रु|₹)?\s*(?:पर\s*)?(?:सेट|कर|बदल|अपडेट)/,
 ];
 function matchSetBalanceCommand(rawText) {
   for (const re of SET_BALANCE_PATTERNS) {
@@ -456,6 +499,13 @@ const CORRECT_LAST_PATTERNS = [
   /\bcorrig(?:e|eme|ir)\b(?:\s+(?:la|el)\s+[uú]ltim[oa])?(?:\s+(?:gasto|ingreso|operaci[oó]n|transacci[oó]n|movimiento))?\s*(?:a|en|por)?\s*([\d.,]+)/i,
   /\b(?:era|eram|foi)\s+([\d.,]+)\s*(?:€|eur|euros?|reais)?\s*,?\s*(?:e\s+)?(?:n[ãa]o|em\s+vez\s+de|em\s+lugar\s+de)\s+[\d.,]*\d/i,
   /\b(?:corrija|corrige|corrigir)\b(?:\s+(?:a|o)\s+[uú]ltim[ao])?(?:\s+(?:despesa|receita|opera[cç][ãa]o|transa[cç][ãa]o|lan[cç]amento))?\s*(?:para|em|por)?\s*([\d.,]+)/i,
+  // giapponese: "25じゃなくて20" = non 25 ma 20 (vale il SECONDO numero); "25円に訂正" (non quando c'è 残高 davanti: è il comando saldo)
+  /[\d.,]+\s*円?\s*(?:じゃなくて|ではなくて|じゃなく|ではなく|でなくて)\s*([\d.,]*\d)/,
+  /(?<!残高を?\s*)(?<![\d.,])([\d.,]*\d)\s*円?\s*に(?:訂正|修正|直し|変更)/,
+  // hindi: "500 नहीं 600" = non 500 ma 600 (vale il SECONDO numero); "सुधारें 600"; "600 में सुधारें"
+  /[\d.,]+\s*(?:रुपये|रुपए|रु|₹)?\s*(?:नहीं|नही)\s*,?\s*([\d.,]*\d)/,
+  /(?:सुधारें|सुधारो|सुधार\s*करें|ठीक\s*करें)\s*(?:के\s*)?(?:₹\s*)?([\d.,]+)/,
+  /(?<!बैलेंस\s*)(?<![\d.,])([\d.,]*\d)\s*(?:रुपये|रुपए|रु|₹)?\s*(?:में|पर)?\s*(?:सुधार|ठीक\s*कर)/,
 ];
 // "annulla" / "undo" / "annulla l'ultima spesa" ...: SOLO se il messaggio intero è il comando
 // (ancorato ^...$), così non scatta mai per sbaglio dentro una frase normale.
@@ -472,6 +522,8 @@ const UNDO_LAST_PATTERNS = [
   /^\s*(?:borra|borrar|elimina|eliminar|quita|quitar)\s+(?:la\s+|el\s+)?[uú]ltim[oa](?:\s+(?:gasto|ingreso|operaci[oó]n|transacci[oó]n|movimiento))?\s*[.!¡]*\s*$/i,
   /^\s*(?:desfazer|desfaça|desfaca|anular|anula|cancelar|cancela)(?:\s+(?:a\s+|o\s+)?[uú]ltim[ao])?(?:\s+(?:despesa|receita|opera[cç][ãa]o|transa[cç][ãa]o|lan[cç]amento))?\s*[.!]*\s*$/i,
   /^\s*(?:apague|apagar|exclua|excluir|remova|remover|tire|tirar)\s+(?:a\s+|o\s+)?[uú]ltim[ao](?:\s+(?:despesa|receita|opera[cç][ãa]o|transa[cç][ãa]o|lan[cç]amento))?\s*[.!]*\s*$/i,
+  /^\s*(?:(?:直前|最後|さっき)の(?:操作|取引|支出|収入|入力)?を?)?(?:取り消し|取消|取り消す|削除|元に戻|アンドゥ)(?:て|てください|して|してください|す)?\s*[。.!！]*\s*$/,
+  /^\s*(?:(?:आखिरी|आखरी|अंतिम|पिछला|पिछली)\s*(?:खर्च|आमदनी|कमाई|एंट्री|लेन-?देन|ट्रांजैक्शन)?\s*)?(?:पूर्ववत|रद्द|हटाएं|हटाओ|मिटाएं|मिटाओ|हटा\s*दो|वापस\s*लें)(?:\s*(?:करें|करो|कीजिए|कर\s*दो))?\s*[।.!]*\s*$/,
 ];
 function matchUndoLastCommand(rawText) {
   return UNDO_LAST_PATTERNS.some((re) => re.test(rawText));
@@ -493,18 +545,7 @@ function localParseMessage(rawText, account, lang) {
   const text = normalizeText(rawText.trim());
   if (!text) return { kind: "unrecognized" };
 
-  // 1) saldo (totale o di una categoria specifica)
-  const hasBalanceWord = matchAnyWhole(text, BALANCE_WORDS) || matchAnyWhole(text, MONEY_WORDS);
-  const asksHowMuch = text.includes("quant") || text.includes("what") || text.includes("care") || text.includes("qual") || text.includes("cual") || text.includes("cuant") || matchWholeWord(text, "cat");
-  if (hasBalanceWord && asksHowMuch) {
-    const catId = detectCategory(text, account.categories, account.learnedTerms);
-    if (catId) {
-      return { kind: "answer", text: tr.categoryBalanceAnswer(account.categories[catId].balance, account.categories[catId].label, account.currency) };
-    }
-    return { kind: "answer", text: tr.balanceAnswer(account.name, account.totalBalance, account.currency) };
-  }
-
-  // 2) quanto ho speso/guadagnato...?
+  // 1) quanto ho speso/guadagnato...?
   const isSpentQuery = matchAny(text, SPENT_QUERY_WORDS);
   const isEarnedQuery = matchAny(text, EARNED_QUERY_WORDS);
   if (isSpentQuery || isEarnedQuery) {
@@ -521,12 +562,23 @@ function localParseMessage(rawText, account, lang) {
     return { kind: "answer", text: isSpentQuery ? tr.spentAnswer(catLabel, total, periodLabel, account.currency) : tr.earnedAnswer(catLabel, total, periodLabel, account.currency) };
   }
 
+  // 2) saldo (totale o di una categoria specifica)
+  const hasBalanceWord = matchAnyWhole(text, BALANCE_WORDS) || matchAnyWhole(text, MONEY_WORDS);
+  const asksHowMuch = text.includes("quant") || text.includes("what") || text.includes("care") || text.includes("qual") || text.includes("cual") || text.includes("cuant") || text.includes("いくら") || text.includes("कितन") || text.includes("どれくらい") || text.includes("どのくらい") || text.includes("どれぐらい") || text.includes("どのぐらい") || matchWholeWord(text, "cat");
+  if (hasBalanceWord && asksHowMuch) {
+    const catId = detectCategory(text, account.categories, account.learnedTerms);
+    if (catId) {
+      return { kind: "answer", text: tr.categoryBalanceAnswer(account.categories[catId].balance, account.categories[catId].label, account.currency) };
+    }
+    return { kind: "answer", text: tr.balanceAnswer(account.name, account.totalBalance, account.currency) };
+  }
+
   // 3) registrazione transazione
   return parseTransactionOnly(rawText, account);
 }
 
 // Suggerimenti per capire cosa intende l'utente quando insegna una parola ("vinto=guadagno"): usati da App.jsx.
-const INCOME_HINTS = ["entrata", "guadagno", "reddito", "income", "venit", "castig", "доход", "заработ", "收入", "赚", "ingreso", "ganancia", "ganho", "receita", "renda"];
-const EXPENSE_HINTS = ["spesa", "uscita", "expense", "cheltuial", "расход", "支出", "花", "gasto", "egreso", "despesa"];
+const INCOME_HINTS = ["entrata", "guadagno", "reddito", "income", "venit", "castig", "доход", "заработ", "收入", "赚", "ingreso", "ganancia", "ganho", "receita", "renda", "稼", "もらっ", "आमदनी", "कमाई", "आय", "कमाया"];
+const EXPENSE_HINTS = ["spesa", "uscita", "expense", "cheltuial", "расход", "支出", "花", "gasto", "egreso", "despesa", "使", "払", "買", "खर्च", "व्यय", "खरीद"];
 
 export { INCOME_HINTS, EXPENSE_HINTS, extractLearnableWords, normalizeSubunits, parseTeachCommand, matchAny, INCOME_WORDS, normalizeText, EXPENSE_WORDS, matchSetBalanceCommand, matchCorrectLastCommand, matchUndoLastCommand, matchDueListCommand, parseDueCommand, splitCompoundSegments, parseTransactionOnly, localParseMessage };
