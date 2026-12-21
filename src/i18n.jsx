@@ -11,12 +11,13 @@ const DEFAULT_CATEGORY_LABELS = {
   es: { cibo: "Comida", casa: "Hogar", trasporti: "Transporte", svago: "Ocio", salute: "Salud", risparmi: "Ahorros", altro: "Otros" },
   ja: { cibo: "食費", casa: "住居", trasporti: "交通費", svago: "娯楽", salute: "医療", risparmi: "貯金", altro: "その他" },
   hi: { cibo: "खाना", casa: "आवास", trasporti: "यातायात", svago: "मनोरंजन", salute: "स्वास्थ्य", risparmi: "बचत", altro: "अन्य" },
+  fr: { cibo: "Alimentation", casa: "Logement", trasporti: "Transports", svago: "Loisirs", salute: "Santé", risparmi: "Épargne", altro: "Autres" },
   pt: { cibo: "Comida", casa: "Casa", trasporti: "Transporte", svago: "Lazer", salute: "Saúde", risparmi: "Poupança", altro: "Outros" },
 };
-const INITIAL_BALANCE_LABEL = { it: "Saldo iniziale", en: "Initial balance", ro: "Sold inițial", ru: "Начальный баланс", zh: "初始余额", es: "Saldo inicial", pt: "Saldo inicial", ja: "初期残高", hi: "शुरुआती बैलेंस" };
-const DUE_LOCALES = { it: "it-IT", en: "en-GB", ro: "ro-RO", ru: "ru-RU", zh: "zh-CN", es: "es-ES", pt: "pt-BR", ja: "ja-JP", hi: "hi-IN" };
-const LANGUAGES = { it: "Italiano", en: "English", ro: "Română", ru: "Русский", zh: "中文", es: "Español", pt: "Português", ja: "日本語", hi: "हिन्दी" };
-const LANGUAGE_NAMES_FOR_AI = { it: "Italian", en: "English", ro: "Romanian", ru: "Russian", zh: "Chinese (Simplified)", es: "Spanish", pt: "Portuguese (Brazilian)", ja: "Japanese", hi: "Hindi" };
+const INITIAL_BALANCE_LABEL = { it: "Saldo iniziale", en: "Initial balance", ro: "Sold inițial", ru: "Начальный баланс", zh: "初始余额", es: "Saldo inicial", pt: "Saldo inicial", ja: "初期残高", hi: "शुरुआती बैलेंस", fr: "Solde initial" };
+const DUE_LOCALES = { it: "it-IT", en: "en-GB", ro: "ro-RO", ru: "ru-RU", zh: "zh-CN", es: "es-ES", pt: "pt-BR", ja: "ja-JP", hi: "hi-IN", fr: "fr-FR" };
+const LANGUAGES = { it: "Italiano", en: "English", ro: "Română", ru: "Русский", zh: "中文", es: "Español", pt: "Português", ja: "日本語", hi: "हिन्दी", fr: "Français" };
+const LANGUAGE_NAMES_FOR_AI = { it: "Italian", en: "English", ro: "Romanian", ru: "Russian", zh: "Chinese (Simplified)", es: "Spanish", pt: "Portuguese (Brazilian)", ja: "Japanese", hi: "Hindi", fr: "French" };
 
 // ---- traduzioni per i messaggi generati localmente (senza AI) ----
 const T = {
@@ -280,6 +281,35 @@ const T = {
     wordTaughtType: (word, typeLabel) => `हो गया! अब से मैं "${word}" को ${typeLabel} मानूंगा।`,
     wordTaughtCategory: (word, catLabel) => `हो गया! अब से मैं "${word}" को श्रेणी ${catLabel} से जोड़ूंगा।`,
     wordTeachUnknown: (meaning) => `समझ नहीं आया कि "${meaning}" को किससे जोड़ूं। "आमदनी", "खर्च" या किसी मौजूदा श्रेणी का नाम आज़माएं।`,
+  },
+  fr: {
+    expense: "Dépense", income: "Revenu",
+    txRegistered: (label, amt, note, cur) => `Enregistré : ${label.toLowerCase()} de ${currency(amt, cur)}${note ? " · " + note : ""}`,
+    balanceSet: (amt, cur) => `C'est fait ! Solde total fixé à ${currency(amt, cur)}, catégories recalculées selon les pourcentages.`,
+    txCorrected: (label, oldAmt, newAmt, cur, bal) => `Corrigé : ${label.toLowerCase()} de ${currency(oldAmt, cur)} remplacé par ${currency(newAmt, cur)}. Solde : ${currency(bal, cur)}.`,
+    txCorrectFailed: "Je n'ai trouvé aucune opération récente à corriger.",
+    undoBtn: 'Annuler la dernière', undoTitle: "Annuler la dernière opération ?", undoAsk: (label, amt, cat, cur) => `${label} : ${currency(amt, cur)} · ${cat}. Le solde et les catégories reviendront comme avant.`,
+    txUndone: (label, amt, cur, bal) => `Annulé : ${label.toLowerCase()} de ${currency(amt, cur)}. Solde : ${currency(bal, cur)}.`, txUndoFailed: "Il n'y a aucune opération à annuler.", txUndoNoDetails: "Cette opération date d'avant les dernières mises à jour et ne peut pas être annulée avec précision.", txUndoBlocked: "Ce virement ne peut pas être annulé : d'autres opérations ont été enregistrées ensuite sur l'autre compte.",
+    archiveFromHere: "Archiver d'ici vers le haut", archivedBanner: (n) => `${n} ${n === 1 ? "message archivé" : "messages archivés"}`, archivedShow: "Afficher", archivedHide: "Masquer", archivedRestore: "Tout restaurer", archivedDelete: "Supprimer définitivement", archivedDeleteSure: "Sûr ? Touchez à nouveau", scrollUpAria: "Aller plus haut", scrollDownAria: "Aller plus bas",
+    dailyRecapBanner: (net, bal, cur) => `Hier : ${net >= 0 ? "+" : ""}${currency(net, cur)} · Solde : ${currency(bal, cur)} — touchez pour voir le détail`,
+    dailyRecapMessage: (net, bal, cur) => `📊 Résumé d'hier : vous avez ${net >= 0 ? "gagné" : "dépensé"} ${currency(Math.abs(net), cur)} net. Votre solde actuel est de ${currency(bal, cur)}.`,
+    txFailed: "Je n'ai pas pu l'enregistrer, réessayez.",
+    txNotUnderstood: "Je n'ai pas compris. Essayez d'écrire le montant et la catégorie, par exemple « j'ai dépensé 15 euros en courses » ou « j'ai gagné 200 euros ».",
+    pushHourLabel: "Heure de la notification", pushDuesLabel: "Me prévenir des échéances", pushDuesDesc: "La veille et le jour même, dans la même notification que le résumé.", pushBudgetLabel: "Me prévenir du budget", pushBudgetDesc: "Le lendemain, si vous avez dépassé 25 %, 50 %, 75 %, 85 % ou 100 % du budget d'une catégorie, dans la même notification que le résumé.", pushLabel: "Notifications sur le téléphone", pushDesc: "Résumé d'hier, échéances et budget, en une notification par jour à l'heure choisie. Nécessite la synchronisation.", pushIntro: "Pour composer la notification, notre serveur lit votre wallet synchronisé. Nous conservons aussi l'adresse de notification de cet appareil, la langue, l'heure, le fuseau horaire et le compte choisi. Vous pouvez la désactiver à tout moment : l'abonnement est supprimé. Détails dans la Politique de confidentialité.", pushActivate: "Activer", pushCancel: "Annuler", pushHideLabel: "Masquer les montants dans la notification", pushHideDesc: "La notification indiquera seulement que le résumé est prêt.", pushUnsupported: "Ce navigateur ne prend pas en charge les notifications push.", pushIosInstall: "Sur iPhone, les notifications ne fonctionnent que si l'app est ajoutée à l'écran d'accueil : touchez Partager → « Sur l'écran d'accueil », puis rouvrez Finbar depuis là.", pushNeedSync: "Pour recevoir la notification, la synchronisation est nécessaire : le serveur compose le résumé à partir de votre wallet.", pushGoSync: "Aller à la synchronisation", pushDenied: "Vous avez bloqué les notifications de ce site : réactivez-les dans les réglages du navigateur ou du téléphone, puis revenez ici.", pushBrave: "Vous utilisez Brave : pour recevoir les notifications, activez « Use Google services for push messaging » dans brave://settings/privacy.", pushError: "Je n'ai pas pu activer les notifications. Réessayez plus tard.", pushActiveNote: (h) => `Vous recevrez les notifications chaque jour à ${String(h).padStart(2, "0")} h 00.`,
+    duesMenu: "Échéances et dettes", duesIntro: "Retenez paiements et mensualités. Quand vous payez, touchez « Payé » : la dépense est enregistrée et l'échéance avance.", duesEmpty: "Aucune échéance. Écrivez dans le chat « rappelle-moi que le 23 novembre je dois payer 200 » ou ajoutez-en une ci-dessous.", duesCardTitle: "Prochaines échéances", duesSeeAll: "Tout voir", duesPaidBtn: "Payé", duesReceivedBtn: "Reçu", duesToday: "aujourd'hui", duesTomorrow: "demain", duesNamePh: "p. ex. Assurance auto", duesDateLabel: "Échéance le", duesRepeatNone: "Une seule fois", duesWeekly: "Chaque semaine", duesMonthly: "Chaque mois", duesYearly: "Chaque année", duesCategoryAsk: "Je choisis au moment du paiement", duesInstTotalPh: "Nombre total de mensualités", duesInstPaidPh: "Déjà payées", duesInstHint: "Facultatif, pour une dette à échéances : combien de mensualités au total et combien vous en avez déjà payées.", duesAddBtn: "Ajouter l'échéance", duesSaveBtn: "Enregistrer les modifications", duesCancelBtn: "Annuler", duesFormError: "Vérifiez le nom, le montant, la date et les éventuelles mensualités.", duesPickCategory: "Dans quelle catégorie enregistrer le paiement ?", duesPayFailed: "Je n'ai pas pu enregistrer le paiement : vérifiez la catégorie de l'échéance.", dueHelp: "Je n'ai pas compris la date ou le montant. Essayez ainsi : « rappelle-moi que le 23 novembre je dois payer 200 pour l'assurance ».", dueListHeader: "Prochaines échéances :", dueListEmpty: "Vous n'avez aucune échéance programmée.", duesInDays: (n) => `dans ${n} jours`, duesOverdue: (n) => `en retard de ${n} ${n === 1 ? "jour" : "jours"}`, duesRateInfo: (k, total, left, amt) => `mensualité ${k} sur ${total} · ${left} restantes · ≈ ${amt}`, dueAdded: (label, when, amount, cur, isIncome, rep) => `Rappel créé : ${when} · ${currency(amount, cur)} · ${label}${rep ? ` · ${rep}` : ""}. Quand ${isIncome ? "vous l'aurez reçu" : "vous aurez payé"}, touchez « ${isIncome ? "Reçu" : "Payé"} » dans le tableau de bord. Pour le modifier ou le supprimer : Paramètres → Échéances et dettes.`, duePaidMsg: (label, amount, cur, bal, nextWhen, cleared, isIncome) => `${isIncome ? "Reçu" : "Payé"} : ${label} · ${currency(amount, cur)}. Solde : ${currency(bal, cur)}.${cleared ? " C'était la dernière mensualité : dette soldée." : nextWhen ? ` Prochaine échéance : ${nextWhen}.` : ""}`,
+    needCategory: (label, amt, cur) => `J'ai compris ${label === "Dépense" ? "une dépense" : "un revenu"} de ${currency(amt, cur)}, mais pas la catégorie. Choisissez-en une ci-dessous :`,
+    balanceAnswer: (name, amt, cur) => `Le solde de ${name} est de ${currency(amt, cur)}.`,
+    categoryBalanceAnswer: (amt, cat, cur) => `Il vous reste ${currency(amt, cur)} dans la catégorie ${cat}.`,
+    spentAnswer: (cat, amt, period, cur) => `Vous avez dépensé ${currency(amt, cur)}${cat ? " en " + cat : ""} ${period}.`,
+    earnedAnswer: (cat, amt, period, cur) => `Vous avez gagné ${currency(amt, cur)}${cat ? " en " + cat : ""} ${period}.`,
+    periods: { today: "aujourd'hui", week: "cette semaine", month: "ce mois-ci", lastMonth: "le mois dernier", year: "cette année", total: "au total" },
+    chooseCategory: "Choisissez une catégorie", splitAll: "Répartir sur toutes les catégories", dividedAll: "réparti sur toutes les catégories", cancel: "Annuler",
+    savedTx: (label, amt, cat, cur) => `Enregistré : ${label.toLowerCase()} de ${currency(amt, cur)} · ${cat}`,
+    placeholder: "Écrivez ou parlez…", listening: "Je vous écoute…", thinking: "je réfléchis…",
+    receiptRead: "📷 Ticket lu", confirm: "Confirmer",
+    wordTaughtType: (word, typeLabel) => `C'est fait ! Désormais je traiterai « ${word} » comme un ${typeLabel.toLowerCase()}.`,
+    wordTaughtCategory: (word, catLabel) => `C'est fait ! Désormais je rattacherai « ${word} » à la catégorie ${catLabel}.`,
+    wordTeachUnknown: (meaning) => `Je n'ai pas compris à quoi rattacher « ${meaning} ». Essayez « revenu », « dépense » ou le nom d'une catégorie existante.`,
   },
 };
 
@@ -753,6 +783,58 @@ const UI = {
     deleteAccount: "यह खाता हटाएं",
     scanning: "रसीद स्कैन हो रही है…", errSave: "डेटा सहेज नहीं पाया।", errAI: "AI से संपर्क नहीं हो पाया।",
   },
+  fr: {
+    tabDashboard: "Tableau de bord", tabChat: "Chat", tabHistory: "Historique",
+    totalBalance: "Solde total", byCategory: "Répartition par catégorie", recentTx: "Dernières transactions",
+    btnEntry: "Opération", btnTransfer: "Virement",
+    chatEmpty1: "Essayez :", chatEmptyExample: '"j\'ai dépensé 15 euros en courses"', chatEmpty2: "ou prenez un ticket en photo 📷",
+    chatEmptySetBalance: "Pour modifier le solde total :", chatEmptySetBalanceExample: '"modifier le solde à 500"',
+    historyEmpty: "Aucune transaction pour l'instant.",
+    yourAccounts: "Vos comptes", newAccountBtn: "Nouveau compte",
+    newAccountTitle: "Nouveau compte", restoreTitle: "Retrouvez vos données",
+    accountName: "Nom du compte", accountNamePh: "p. ex. Personnel", initialBalance: "Solde initial", currencyLabel: "Devise", createAccountBtn: "Créer le compte",
+    haveCode: "Vous avez déjà un code de synchronisation ?", recoverData: "Retrouvez vos données",
+    restoreDesc: "Saisissez le code noté sur un autre appareil (p. ex.", restoreBtn: "Récupérer mes données", restoringBtn: "Récupération…",
+    orCreateNew: "Ou", createNewAccount: "créez un nouveau compte",
+    transferTitle: "Virement entre comptes", from: "De", to: "Vers", amount: "Montant", transferBtn: "Virer",
+    newEntryTitle: "Nouvelle opération", category: "Catégorie", note: "Note (facultatif)", notePh: "p. ex. supermarché", save: "Enregistrer", date: "Date",
+    settingsTitle: "Paramètres",
+    syncCodeTitle: "Code de synchronisation",
+    syncCodeDesc: "Utilisez ce code sur un autre appareil pour retrouver les mêmes données. Gardez-le comme un mot de passe : quiconque le connaît peut lire et modifier ce portefeuille.",
+    syncedLabel: "Synchronisé sur Supabase", syncingLabel: "Synchronisation…", syncErrorLabel: "La synchronisation a échoué (les données restent tout de même enregistrées en local)", syncIdleLabel: "En attente de la première synchronisation",
+    copyFallback: 'Si le bouton ne copie pas, touchez le champ, maintenez appuyé et choisissez « Copier » dans le menu du téléphone.',
+    haveCodeOtherDevice: "Vous avez déjà un code d'un autre appareil ? Saisissez-le ici pour retrouver vos données (elles remplacent les données locales).",
+    recoverBtn: "Récupérer",
+    languageTitle: "Langue", themeTitle: "Thème de couleur", currencyTitle: "Devise du compte",
+    textSizeTitle: "Taille du texte", textSizeDesc: "Agrandit seulement le texte de l'app, sans changer la mise en page ni les icônes.",
+    monthlyTrend: "Évolution mensuelle", vsLastMonth: "par rapport au mois dernier", netMonthly: "Net mensuel", threshold20: "Seuil +20 %",
+    expandYearly: "Voir l'évolution annuelle", growthDotLegend: "Hausse d'au moins 20 % par rapport au mois précédent",
+    exportHistory: "Exporter l'historique", exportChooseFormat: "Dans quel format voulez-vous exporter l'historique ?", exportedOn: "Exporté le",
+    notificationsTitle: "Notifications", notificationsRecapLabel: "Résumé quotidien", notificationsRecapDesc: "Un bref message dans le tableau de bord à la réouverture de l'app, avec ce qui a été dépensé/gagné la veille. Touchez le message pour le lire en entier dans le chat.", notifOn: "Activé", notifOff: "Désactivé", notifMinHourLabel: "Ne pas afficher avant", notificationsTipLabel: "Conseil du jour", notificationsTipDesc: "Un petit conseil sur la gestion de l'argent (ou sur l'utilisation de Finbar) qui apparaît dans le chat une fois par jour.", csvDate: "Date", csvType: "Type", csvCategory: "Catégorie", csvAmount: "Montant", csvCurrency: "Devise", csvNote: "Note",
+    categoriesTitle: "Catégories", total: "Total", learnedWords: "Mots appris", customWords: "Mots personnalisés",
+    obNext: "Suivant", obSkip: "Passer", obStart: "Commencer",
+    deleteConfirmTitle: "Supprimer ce compte ?",     deleteConfirmWarning: "ATTENTION : en supprimant ce compte, les données enregistrées dans le cloud liées à votre code de synchronisation seront aussi effacées. S'il s'agit de votre seul compte, le code ne permettra plus de récupérer les données sur d'autres appareils. L'opération est irréversible.",    deleteConfirmCancel: "Annuler", deleteConfirmBtn: "Supprimer définitivement",
+    updateAvailable: "Nouvelle version disponible", updateBtn: "Mettre à jour maintenant",
+    saveCategoriesBtn: "Enregistrer les catégories", catErrorPrefix: "Impossible de terminer l'opération : les pourcentages totalisent", catErrorSuffix: " %. Ils doivent faire exactement 100 %.",
+    cmTitle: "Copier et partager les catégories", cmDesc: "Réutilisez les mêmes catégories et pourcentages dans un autre compte ou avec une autre personne. Seuls les noms, pourcentages et couleurs sont copiés : jamais les soldes ni les transactions.", cmCopyBtn: "Copier depuis un autre compte", cmShareBtn: "Partager un modèle", cmImportBtn: "Importer un modèle", cmCopyTitle: "Copier depuis un autre compte", cmCopyPick: "Choisissez le compte depuis lequel copier les catégories vers « {name} ».", cmNoOther: "Vous n'avez qu'un seul compte. Créez un deuxième compte pour pouvoir copier les catégories de l'un à l'autre.", cmCount: "Catégories : {n}", cmShareTitle: "Partager un modèle", cmShareDesc: "Envoyez ce lien (ou le code) à qui vous voulez : la personne verra un aperçu et décidera de l'appliquer ou non. Il ne contient que les noms, pourcentages et couleurs des catégories de « {name} ».", cmShareSystem: "Partager…", cmCopyLink: "Copier le lien", cmCopyCode: "Copier le code", cmCopied: "Copié ✓", cmCopyFail: "Je n'ai pas pu copier : maintenez appuyé sur le texte et choisissez « Copier ».", cmShareMsg: "Mon modèle de catégories pour Finbar :", cmImportTitle: "Importer un modèle", cmImportDesc: "Collez ici le code ou le lien que vous avez reçu.", cmImportPh: "Code ou lien", cmContinue: "Continuer", cmBad: "Code non valide. Vérifiez que vous l'avez copié en entier.", cmConfirmTitle: "Appliquer ces catégories ?", cmConfirmTo: "Compte de destination", cmWarnReplace: "ATTENTION : les catégories actuelles du compte seront remplacées et les soldes par catégorie recalculés avec les nouveaux pourcentages. Le solde total ne change pas.", cmWarnLearned: "ATTENTION : dans le compte, les mots appris ({n}) seront effacés et il faudra les réapprendre.", cmWarnRecurring: "Revenus/dépenses automatiques dont la catégorie n'existe pas dans la nouvelle liste : {n}. Ils passeront sur « toutes les catégories ».", cmWarnDues: "Échéances dont la catégorie n'existe pas dans la nouvelle liste : {n}. La catégorie sera choisie au moment du paiement.", cmWarnUndo: "Les opérations déjà enregistrées restent dans l'historique, mais ne pourront plus être annulées.", cmApply: "Appliquer", cmCancel: "Annuler",
+    bdMenu: "Budget", bdIntro: "Choisissez combien vous voulez dépenser au maximum dans chaque catégorie sur une période. Vous pouvez toujours dépenser plus : je vous préviens à 25 %, 50 %, 75 %, 85 % et 100 % du budget. Laissez une catégorie vide si vous ne voulez pas de budget.", bdPeriodTitle: "Période", bdPeriodMonth: "Mois", bdPeriodWeek: "Semaine", bdPeriodCustom: "Personnalisée", bdMonthStart: "La période commence le", bdWeekNote: "La semaine va du lundi au dimanche.", bdEvery: "Tous les", bdUnitDays: "jours", bdUnitWeeks: "semaines", bdFrom: "à partir du", bdCurrent: "Période actuelle : {from} – {to}", bdColCat: "Catégorie", bdColBudget: "Budget", bdColSpent: "Dépensé", bdColDiff: "Écart", bdMax: "max. {n}", bdOver: "Au-dessus du maximum autorisé", bdNoFunds: "Aucun fonds disponible dans cette catégorie", bdTotal: "Total", bdMaxHint: "Le maximum de chaque catégorie est {p} % de l'argent disponible sur la période (solde de la catégorie + ce que vous avez déjà dépensé).", bdSave: "Enregistrer le budget", bdSaved: "Budget enregistré ✓", bdSaveErr: "Certains budgets dépassent le maximum autorisé : corrigez-les pour enregistrer.", bdCardTitle: "Budget", bdAlertTitle: "{cat} : {p} % du budget", bdAlertTitleFull: "{cat} : budget atteint", bdAlertBody: "Vous avez dépensé {spent} sur {budget}. Il vous reste {left}.", bdAlertBodyZero: "Vous avez dépensé {spent} sur {budget}. Il ne vous reste plus rien.", bdAlertBodyOver: "Vous avez dépensé {spent} sur {budget} : vous avez dépassé de {over}.", bdAlertClampTitle: "{cat} : budget réduit", bdAlertClamp: "Nouvelle période : le budget est passé de {old} à {new}, car le maximum est {p} % de l'argent disponible dans cette catégorie.",
+    tutMenu: "Tutoriel", tutDesc: "Revoyez la visite guidée de Finbar : elle vous montre le solde, les catégories, le code de synchronisation, le chat et l'historique. Vous pouvez revenir en arrière avec la flèche ou la passer à tout moment.", tutReplay: "Revoir le tutoriel", obBack: "Retour",
+    lkMenu: "Mot de passe du compte", lkIntro: "Protégez ce compte avec un mot de passe : tant que vous ne le saisissez pas, aucune donnée du compte n'est visible. Il ne vaut que pour ce compte.", lkNote: "C'est un verrou à l'intérieur de l'app : il protège de qui utilise votre téléphone, ce n'est pas du chiffrement. Les notifications du téléphone affichent les données du compte même verrouillé : si vous ne le souhaitez pas, activez « Masquer les montants » dans Notifications.", lkRules: "De 4 à 6 caractères, uniquement des lettres et des chiffres (majuscules et minuscules comptent).", lkNew: "Nouveau mot de passe", lkRepeat: "Répétez le mot de passe", lkCurrent: "Mot de passe actuel", lkSet: "Définir le mot de passe", lkChange: "Changer le mot de passe", lkRemove: "Supprimer le mot de passe", lkLockNow: "Verrouiller maintenant", lkCancel: "Annuler", lkOn: "Ce compte est protégé par un mot de passe.", lkErrFormat: "Le mot de passe doit comporter de 4 à 6 caractères : uniquement des lettres et des chiffres.", lkErrMismatch: "Les deux mots de passe ne correspondent pas.", lkErrWrong: "Mot de passe incorrect.", lkErrWait: "Trop de tentatives. Réessayez dans {n} secondes.", lkRecTitle: "Code de récupération", lkRecDesc: "Notez-le et conservez-le en lieu sûr : si vous oubliez le mot de passe, c'est le seul moyen de retirer le verrou. Il ne sera plus affiché. Le mot de passe ne s'active qu'après votre confirmation de l'avoir conservé.", lkRecCopy: "Copier le code", lkRecCopied: "Copié ✓", lkRecSaved: "J'ai conservé le code de récupération en lieu sûr", lkRecDone: "Activer le mot de passe", lkUnlock: "Déverrouiller", lkLockedDesc: "Saisissez le mot de passe pour voir les données de ce compte.", lkForgot: "Mot de passe oublié ?", lkRecDescInput: "Saisissez le code de récupération que vous avez conservé : il retirera le verrou de ce compte.", lkRecUse: "Retirer le verrou", lkRecWrong: "Code de récupération incorrect.", lkBackToPwd: "Revenir au mot de passe", lkOtherAcc: "Utiliser un autre compte", lkShow: "Afficher", lkHide: "Masquer", lkRemoved: "Mot de passe supprimé.", lkSavedMsg: "Mot de passe défini ✓", lkChanged: "Mot de passe modifié ✓", lkPassword: "Mot de passe",
+    legalUpdatedNote: "Nous avons mis à jour la Politique de confidentialité et les Conditions d'utilisation. Lisez-les et acceptez-les pour continuer à utiliser Finbar.",
+    curGroupMain: "Devises principales", curGroupAll: "Autres devises (A–Z)", curSearch: "Cherchez une devise (nom, pays ou code)…", curNone: "Aucune devise trouvée.",
+    recurringMenuShort: "Revenus/dépenses automatiques", settingsMenuHint: "Touchez une section pour l'ouvrir",
+    currencyConverting: "Conversion en cours, un instant…", currencyConvertError: "Conversion impossible : il faut une connexion internet, ou le taux de cette devise n'est pas disponible pour le moment.",
+    legalMenuLabel: "Confidentialité et Conditions", legalTabPrivacy: "Confidentialité", legalTabTerms: "Conditions", legalCheckboxLabel: "J'ai lu et j'accepte la Politique de confidentialité et les Conditions d'utilisation", legalContinueBtn: "Continuer", legalCourtesyNote: "Les textes juridiques ne sont pas encore traduits en français : ils s'affichent en anglais. La version italienne fait foi.",
+    newCategoryPh: "Nouvelle catégorie…",
+    recurringTitle: "Revenus et dépenses automatiques · salaires, argent de poche, abonnements…", recurringEmpty: "Aucune opération récurrente configurée.",
+    weekly: "Chaque semaine", monthly: "Chaque mois", yearly: "Chaque année", lastRun: "dernier", notActiveYet: "pas encore active",
+    expenseType: "Dépense", incomeType: "Revenu", kindSub: "Abonnement", kindTicket: "Billet / trajet (p. ex. train, bus quotidien)", kindOther: "Autre",
+    recurringNamePh: "p. ex. Abonnement Claude Pro, Netflix…", recurringNamePhIncome: "p. ex. Salaire, Argent de poche",
+    amountPh: "Montant", freqWeekly: "Hebdomadaire", freqMonthly: "Mensuel", freqYearly: "Annuel",
+    allCategoriesSplit: "Toutes (répartir selon les %)", addRecurringBtn: "+ Ajouter une opération automatique",
+    deleteAccount: "Supprimer ce compte",
+    scanning: "Analyse du ticket…", errSave: "Je n'ai pas pu enregistrer les données.", errAI: "Je n'ai pas pu joindre l'IA.",
+  },
 };
 
 // ============================================================
@@ -878,18 +960,31 @@ const TOUR_STEPS = {
     { target: "chat", title: "अपने खर्च लिखें", text: "यहां सीधी भाषा में लिखें (जैसे \"खाने पर 500 खर्च किए\") या माइक्रोफ़ोन इस्तेमाल करें: बाकी सब कुछ Finbar खुद दर्ज कर लेता है।" },
     { target: "history", title: "इतिहास", text: "यहां आपकी दर्ज की हुई सारी आमदनी और खर्च, तारीख के क्रम में मिलते हैं।" },
   ],
+  fr: [
+    { target: "balance", title: "Votre solde", text: "Ici, vous voyez combien vous avez au total sur ce compte, mis à jour automatiquement à chaque transaction." },
+    { target: "pie", title: "Dépenses par catégorie", text: "Ce graphique montre comment vos dépenses se répartissent entre les différentes catégories. Touchez une part pour la mettre en évidence." },
+    { target: "sync", title: "Code de synchronisation", text: "Conservez-le soigneusement, comme un mot de passe : il vous faut pour retrouver vos données sur un autre appareil. Quiconque le connaît peut les lire et les modifier." },
+    { target: "pct", title: "Pourcentages par catégorie", text: "Chaque catégorie a un pourcentage du solde total, et le tout doit toujours faire 100 %. Vous pouvez les modifier ici à tout moment et enregistrer avec le bouton prévu." },
+    { target: "share", title: "Copier et partager les catégories", text: "Réutilisez les mêmes catégories et pourcentages dans un autre compte, ou partagez-les avec une autre personne via un lien : seuls les noms, pourcentages et couleurs sont copiés." },
+    { target: "budget", title: "Budget", text: "Choisissez combien vous voulez dépenser au maximum dans chaque catégorie sur une période (mois, semaine ou personnalisée). Je vous préviens à 25 %, 50 %, 75 %, 85 % et 100 % ; le maximum est 90 % de l'argent de la catégorie." },
+    { target: "dues", title: "Échéances et dettes", text: "Ajoutez les paiements que vous voulez retenir, y compris à mensualités : vous les voyez sur l'accueil et avec « Payé » ils sont enregistrés. Vous pouvez aussi écrire dans le chat « rappelle-moi que le 23 novembre je dois payer 200 »." },
+    { target: "notif", title: "Notifications sur le téléphone", text: "Le résumé, les échéances et le budget peuvent vous parvenir en notification à l'heure de votre choix (la synchronisation est requise). Tout est facultatif : vous décidez de ce que vous recevez." },
+    { target: "lock", title: "Mot de passe du compte", text: "Vous pouvez protéger un compte avec un mot de passe (4–6 caractères) : tant que vous ne le saisissez pas, les données restent masquées. Conservez le code de récupération, affiché une seule fois." },
+    { target: "chat", title: "Écrivez vos dépenses", text: "Écrivez ici en langage naturel (p. ex. \"j'ai dépensé 15 en courses\") ou utilisez le micro : Finbar s'occupe de tout enregistrer tout seul." },
+    { target: "history", title: "Historique", text: "Ici, vous retrouvez tous les revenus et toutes les dépenses que vous avez enregistrés, dans l'ordre chronologique." },
+  ],
 };
 
 // Riconoscimento vocale (microfono) e lettura ad alta voce: codice lingua del browser/telefono.
-const STT_LANG = { it: "it-IT", en: "en-US", ro: "ro-RO", ru: "ru-RU", zh: "zh-CN", es: "es-ES", pt: "pt-BR", ja: "ja-JP", hi: "hi-IN" };
-const TTS_LANG = { it: "it-IT", en: "en-US", ro: "ro-RO", ru: "ru-RU", zh: "zh-CN", es: "es-ES", pt: "pt-BR", ja: "ja-JP", hi: "hi-IN" };
+const STT_LANG = { it: "it-IT", en: "en-US", ro: "ro-RO", ru: "ru-RU", zh: "zh-CN", es: "es-ES", pt: "pt-BR", ja: "ja-JP", hi: "hi-IN", fr: "fr-FR" };
+const TTS_LANG = { it: "it-IT", en: "en-US", ro: "ro-RO", ru: "ru-RU", zh: "zh-CN", es: "es-ES", pt: "pt-BR", ja: "ja-JP", hi: "hi-IN", fr: "fr-FR" };
 // Lingue in cui il separatore decimale dell'esportazione CSV è la virgola (poi il separatore di colonna è il punto e virgola).
-const COMMA_DECIMAL_LANGS = ["it", "ro", "ru", "es", "pt"];
+const COMMA_DECIMAL_LANGS = ["it", "ro", "ru", "es", "pt", "fr"];
 
 // ---- Cose che vivono FUORI da questo file e non hanno ancora spagnolo/portoghese ----
 // Finché dailyTips.js, il server delle notifiche (send-push / lib.ts) e receiptOcr non vengono aggiornati,
 // per queste lingue si usa l'inglese. Quando una lingua è pronta, aggiungila alla lista giusta qui sotto.
-const TIP_LANGS = ["it", "en", "ro", "ru", "zh", "es", "pt", "ja", "hi"];      // dailyTips.js: consigli del giorno
+const TIP_LANGS = ["it", "en", "ro", "ru", "zh", "es", "pt", "ja", "hi", "fr"];      // dailyTips.js: consigli del giorno
 const PUSH_LANGS = ["it", "en", "ro", "ru", "zh"];     // server delle notifiche push
 const OCR_LANGS = ["it", "en", "ro", "ru", "zh"];      // lettura degli scontrini (receiptOcr)
 const LEGAL_LANGS = ["it", "en", "ro", "ru", "zh"];    // legalText.jsx: per le altre si mostra l'inglese
